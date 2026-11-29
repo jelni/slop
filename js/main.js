@@ -4811,6 +4811,26 @@ function nextActionableCommand() {
   announce("Next up: “" + task.title + "”");
 }
 
+function focusNextCommand() {
+  const task = nextActionable(tasks, localDay());
+  if (!task) {
+    announce("Nothing actionable to focus on.");
+    return;
+  }
+  locateTask(task);
+  announce("Focusing on “" + task.title + "” — timer up.");
+  focusDialog();
+}
+
+let lanesCollapsed = false;
+function toggleAllLanes() {
+  lanesCollapsed = !lanesCollapsed;
+  for (const lane of document.querySelectorAll(".lane")) {
+    lane.classList.toggle("collapsed", lanesCollapsed);
+  }
+  announce(lanesCollapsed ? "All lanes collapsed." : "All lanes expanded.");
+}
+
 function spawnRecurringTemplates() {
   const result = recurringDue(templates, localDay());
   if (!result.toSpawn.length) {
@@ -6370,6 +6390,8 @@ function paletteCommands() {
     },
     { label: "📋 Meeting mode", run: meetingDialog },
     { label: "🎯 Next actionable task", run: nextActionableCommand },
+    { label: "⏱ Focus on next actionable task", run: focusNextCommand },
+    { label: "🗂 Collapse/expand all lanes", run: toggleAllLanes },
     { label: "🧍 Cycle card density", run: cycleDensity },
     {
       label:
