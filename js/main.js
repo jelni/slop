@@ -2003,6 +2003,15 @@ function render() {
     lane.cards.replaceChildren();
   }
   const query = searchBox.value.trim().toLowerCase();
+  for (const chip of quickChips.children) {
+    const filter = QUICK_FILTERS.find(
+      (entry) => entry.label === chip.textContent,
+    );
+    chip.setAttribute(
+      "aria-pressed",
+      String(Boolean(filter && searchBox.value.trim() === filter.query)),
+    );
+  }
   const today = localDay();
   const clearanceDay = dateOffset(-7);
   const mailDay = dateOffset(-30);
@@ -4531,6 +4540,24 @@ function loadTemplate() {
 }
 
 let bulkBar;
+
+const quickChips = document.createElement("div");
+quickChips.id = "quick-chips";
+for (const filter of QUICK_FILTERS) {
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.className = "chip";
+  chip.textContent = filter.label;
+  chip.setAttribute("aria-pressed", "false");
+  chip.onclick = () => {
+    const active = chip.getAttribute("aria-pressed") === "true";
+    searchBox.value = active ? "" : filter.query;
+    render();
+    announce(active ? "Filter cleared." : "Filter: " + filter.label);
+  };
+  quickChips.append(chip);
+}
+list.before(quickChips);
 
 function updateBulkBar() {
   if (!bulkBar) {
