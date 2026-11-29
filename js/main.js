@@ -721,6 +721,16 @@ const relativeDatesKey = "tasknebula.relative-dates";
 let relativeDates = loadJSON(localStorage, relativeDatesKey, false);
 const quietKey = "tasknebula.quiet-hours";
 let quietOn = loadJSON(localStorage, quietKey, false);
+const collapsedLanesKey = "tasknebula.collapsed-lanes.v1";
+const collapsedLanes = new Set(loadJSON(localStorage, collapsedLanesKey, []));
+function rememberLaneCollapse(name, collapsed) {
+  if (collapsed) {
+    collapsedLanes.add(name);
+  } else {
+    collapsedLanes.delete(name);
+  }
+  saveJSON(localStorage, collapsedLanesKey, [...collapsedLanes]);
+}
 const quietStartKey = "tasknebula.quiet-start";
 const QUIET_STARTS = [18, 20, 22];
 let quietStart = Number(loadJSON(localStorage, quietStartKey, 22));
@@ -1314,7 +1324,10 @@ for (const bucket of buckets) {
   const cards = document.createElement("div");
   lane.append(heading, cards);
   list.append(lane);
-  heading.onclick = () => lane.classList.toggle("collapsed");
+  heading.onclick = () => {
+    lane.classList.toggle("collapsed");
+    rememberLaneCollapse(name, lane.classList.contains("collapsed"));
+  };
   lanes.set(bucket.name, { cards, count, lane });
   lane.ondragover = (event) => {
     if (draggedTask) {
@@ -1347,7 +1360,10 @@ function ensureLane(name) {
     const heading = document.createElement("h3");
     const count = document.createElement("small");
     heading.append(name + " ", count);
-    heading.onclick = () => lane.classList.toggle("collapsed");
+    heading.onclick = () => {
+      lane.classList.toggle("collapsed");
+      rememberLaneCollapse(name, lane.classList.contains("collapsed"));
+    };
     const cards = document.createElement("div");
     lane.append(heading, cards);
     list.append(lane);
@@ -1369,7 +1385,10 @@ for (const name of statusLaneNames) {
   const cards = document.createElement("div");
   lane.append(heading, cards);
   list.append(lane);
-  heading.onclick = () => lane.classList.toggle("collapsed");
+  heading.onclick = () => {
+    lane.classList.toggle("collapsed");
+    rememberLaneCollapse(name, lane.classList.contains("collapsed"));
+  };
   lane.dataset.lane = name;
   lanes.set(name, { cards, count, lane });
 }
@@ -2473,6 +2492,9 @@ function render() {
       lanes.delete(name);
       dynamicLaneNames.delete(name);
     }
+  }
+  for (const [name, lane] of lanes) {
+    lane.lane.classList.toggle("collapsed", collapsedLanes.has(name));
   }
   updateHealthChip();
   updateBulkBar();
