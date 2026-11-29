@@ -2010,8 +2010,15 @@ function render() {
   const completed = tasks.filter((task) => task.done).length;
   const taskOfDay = currentTaskOfDay(tasks, today);
   updateDashboard(completed);
+  const openEst = tasks
+    .filter((task) => !task.done)
+    .reduce((sum, task) => sum + (task.est || 0), 0);
   document.querySelector(".count").textContent =
-    completed + " / " + tasks.length + " complete";
+    completed +
+    " / " +
+    tasks.length +
+    " complete" +
+    (openEst ? " · ~" + formatDuration(openEst * 60000) + " open est" : "");
 
   for (const task of tasks) {
     const snoozed = task.snoozedUntil > today;
