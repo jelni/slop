@@ -3480,3 +3480,18 @@
   background: none;
   padding: 2px;
 }
+
+/* batch 9: radar, streak countdown */
+.radar {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 0.8rem;
+  color: #9fd8ff;
+}
+.radar:empty {
+  display: none;
+}
+#streak-timer {
+  color: #ffd75c;
+  font-size: 0.8rem;
+}

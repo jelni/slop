@@ -29,6 +29,8 @@ const ASSETS = [
   "./js/core/konami.js",
   "./js/core/groups.js",
   "./js/core/health.js",
+  "./js/core/schedule.js",
+  "./js/core/awards.js",
 ];
 
 self.addEventListener("install", (event) => {

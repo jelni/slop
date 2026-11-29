@@ -13,6 +13,15 @@ import {
 } from "./core/tasks.js";
 import { GROUP_MODES, STATUS_LANES, laneKeyFor } from "./core/groups.js";
 import { boardHealth } from "./core/health.js";
+import {
+  SNOOZE_PRESETS,
+  nextDueTasks,
+  quietHours,
+  relativeDue,
+  snoozeUntilFor,
+  streakCountdown,
+} from "./core/schedule.js";
+import { evaluateAwards } from "./core/awards.js";
 import { stationId as makeStationId, taskId } from "./core/id.js";
 import {
   BADGES,
@@ -288,6 +297,13 @@ function currentStreak() {
 function displayStreak() {
   document.querySelector("#daily-streak").textContent =
     "🔥 " + currentStreak() + "-day todo streak";
+  const timer = document.querySelector("#streak-timer");
+  if (timer) {
+    timer.textContent =
+      currentStreak() > 0 || doneDays.includes(localDay())
+        ? streakCountdown()
+        : "";
+  }
 }
 
 const daysKey = KEYS.streakDays;
@@ -438,6 +454,11 @@ try {
   freezes = 0;
 }
 
+const relativeDatesKey = "tasknebula.relative-dates";
+let relativeDates = loadJSON(localStorage, relativeDatesKey, false);
+const quietKey = "tasknebula.quiet-hours";
+let quietOn = loadJSON(localStorage, quietKey, false);
+
 const fontKey = "tasknebula.font-scale";
 const fontScales = [1, 1.12, 1.25];
 let fontScaleIndex = 0;
@@ -567,6 +588,7 @@ function addTypingSparks(field, powered) {
   }
 }
 
+let lastCombo = 0;
 for (const field of [input, editName]) {
   const meter =
     field === input
@@ -577,6 +599,7 @@ for (const field of [input, editName]) {
   function resetCombo() {
     clearTimeout(timeout);
     combo = 0;
+    lastCombo = 0;
     meter.textContent = "⚡ Typing combo ×0";
     meter.classList.remove("power-on");
   }
@@ -585,6 +608,7 @@ for (const field of [input, editName]) {
       return;
     }
     combo++;
+    lastCombo = combo;
     const powered = combo >= 8;
     meter.textContent = (powered ? "⚡ POWER ×" : "⚡ Typing combo ×") + combo;
     meter.classList.toggle("power-on", powered);
@@ -1457,6 +1481,11 @@ function negotiate(task) {
   }
   serviceButton("Accept " + weekday, () => acceptDate(counter), true);
   serviceButton("Insist on tomorrow", () => acceptDate(tomorrow));
+  for (const preset of SNOOZE_PRESETS) {
+    serviceButton("Snooze: " + preset, () =>
+      acceptDate(snoozeUntilFor(preset)),
+    );
+  }
   serviceButton("Cancel", closeService);
 }
 
@@ -1582,7 +1611,10 @@ function render() {
       date.dateTime = task.due;
       const overdue = !task.done && task.due < today;
       date.textContent =
-        (overdue ? "⚠ " : "📅 ") + task.due + (overdue ? " · overdue" : "");
+        (overdue ? "⚠ " : "📅 ") +
+        task.due +
+        (overdue ? " · overdue" : "") +
+        (relativeDates && !overdue ? " · " + relativeDue(task.due, today) : "");
       date.hidden = false;
       if (overdue) {
         row.classList.add("overdue");
@@ -1996,6 +2028,20 @@ function render() {
     }
   }
   updateHealthChip();
+
+  const radar = document.querySelector("#radar");
+  if (radar) {
+    radar.replaceChildren();
+    for (const dueTask of nextDueTasks(tasks, today, 3)) {
+      const item = document.createElement("li");
+      item.textContent = dueTask.due + " · " + dueTask.title;
+      radar.append(item);
+    }
+  }
+  const pendingCount = tasks.filter((task) => !task.done).length;
+  if (navigator.setAppBadge) {
+    navigator.setAppBadge(pendingCount).catch(() => {});
+  }
 
   const compare = pinnedFirst(SORTERS[sortMode] || SORTERS.manual);
   for (const { cards } of lanes.values()) {
@@ -2536,7 +2582,8 @@ function checkDueReminders() {
   if (
     !remindersEnabled ||
     !("Notification" in window) ||
-    Notification.permission !== "granted"
+    Notification.permission !== "granted" ||
+    (quietOn && quietHours(new Date()))
   ) {
     return;
   }
@@ -2612,7 +2659,8 @@ function maybeDigest() {
   if (
     !remindersEnabled ||
     !("Notification" in window) ||
-    Notification.permission !== "granted"
+    Notification.permission !== "granted" ||
+    (quietOn && quietHours(new Date()))
   ) {
     return;
   }
@@ -2693,6 +2741,28 @@ function checkAchievements() {
         // Keep the in-memory list.
       }
       announce("Achievement unlocked: " + label + " 🏆");
+      playCue("complete");
+    }
+  }
+  const now = new Date();
+  const dueTodayTasks = tasks.filter((task) => task.due === localDay());
+  const awardStats = {
+    dueToday: dueTodayTasks.length,
+    openDueToday: dueTodayTasks.filter((task) => !task.done).length,
+    hour: now.getHours(),
+    weekday: now.getDay(),
+    shippedToday: doneDays.includes(localDay()),
+    combo: lastCombo,
+  };
+  for (const award of evaluateAwards(awardStats)) {
+    if (!achievements.includes(award.id)) {
+      achievements.push(award.id);
+      try {
+        localStorage.setItem(achieveKey, JSON.stringify(achievements));
+      } catch {
+        // Keep the in-memory list.
+      }
+      announce("Achievement unlocked: " + award.label + " 🏆");
       playCue("complete");
     }
   }
@@ -3817,6 +3887,23 @@ function cycleDensity() {
   );
 }
 
+function toggleRelativeDates() {
+  relativeDates = !relativeDates;
+  saveJSON(localStorage, relativeDatesKey, relativeDates);
+  render();
+  announce("Relative due dates " + (relativeDates ? "on." : "off."));
+}
+
+function toggleQuietHours() {
+  quietOn = !quietOn;
+  saveJSON(localStorage, quietKey, quietOn);
+  announce(
+    quietOn
+      ? "Quiet hours on (22:00–08:00, no notifications)."
+      : "Quiet hours off.",
+  );
+}
+
 function rageQuit() {
   for (const meter of document.querySelectorAll(".combo-meter")) {
     meter.textContent = "⚡ Typing combo ×0";
@@ -4099,6 +4186,15 @@ function paletteCommands() {
     { label: "🗑 Trash (restore/purge)", run: trashView },
     { label: "📦 Load starter template", run: loadTemplate },
     { label: "🧍 Cycle card density", run: cycleDensity },
+    {
+      label:
+        "🗓️ Toggle relative dates (" + (relativeDates ? "on" : "off") + ")",
+      run: toggleRelativeDates,
+    },
+    {
+      label: "🔕 Toggle quiet hours (" + (quietOn ? "on" : "off") + ")",
+      run: toggleQuietHours,
+    },
     { label: "🔊 Toggle sound", run: () => soundToggle.click() },
     { label: "🎤 Toggle Laser Karaoke theme", run: () => claim.click() },
     {
