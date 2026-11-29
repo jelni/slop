@@ -3,6 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#170e22" />
+    <meta
+      name="description"
+      content="TaskNebula AI — a 12-section, fully gamified, ad-supported task board."
+    />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <title>TaskNebula AI | Mission Control</title>
     <style>
       :root {
@@ -3153,6 +3160,101 @@
           visibility: hidden;
         }
       }
+      .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+      #xp-chip {
+        color: #ffd75c;
+        font-weight: 600;
+      }
+      #streak-heatmap {
+        display: flex;
+        gap: 3px;
+        margin: 4px 0 10px;
+      }
+      #streak-heatmap .hm-col {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      #streak-heatmap i {
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+        background: #ffffff1c;
+      }
+      #streak-heatmap i.on {
+        background: linear-gradient(135deg, #68faff, #81ffb4);
+      }
+      #streak-heatmap i.future {
+        opacity: 0.35;
+      }
+      .priority {
+        border-radius: 999px;
+        padding: 0 8px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        border: 1px solid currentColor;
+      }
+      .priority.p-high {
+        color: #ff8095;
+      }
+      .priority.p-medium {
+        color: #ffd75c;
+      }
+      .priority.p-low {
+        color: #81ffb4;
+      }
+      .task.overdue time {
+        color: #ff8095;
+        font-weight: 700;
+      }
+      #task-sort {
+        background: #102447;
+        color: white;
+        border: 1px solid #76abd0;
+        border-radius: 8px;
+        padding: 8px;
+      }
+      #palette {
+        min-width: min(480px, 92vw);
+      }
+      #palette-input {
+        width: 100%;
+        margin: 8px 0;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid #76abd0;
+        background: #102447;
+        color: white;
+      }
+      #palette-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        max-height: 50vh;
+        overflow: auto;
+        margin-bottom: 10px;
+      }
+      #palette-list button {
+        text-align: left;
+        background: #ffffff10;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        padding: 8px 10px;
+        color: inherit;
+        cursor: pointer;
+      }
+      #palette-list button.active {
+        background: #68faff26;
+        border-color: #68faff66;
+      }
     </style>
   </head>
   <body>
@@ -3243,8 +3345,14 @@
           </div>
           <div class="streak-strip">
             <span id="daily-streak" role="status"></span>
+            <span id="xp-chip" role="status"></span>
             <strong class="combo-meter">⚡ Typing combo ×0</strong>
           </div>
+          <div
+            id="streak-heatmap"
+            role="img"
+            aria-label="Shipped-task heatmap for the last 20 weeks"
+          ></div>
           <form>
             <input
               id="mission"
@@ -3285,7 +3393,13 @@
               <button data-filter="all" aria-pressed="true">All orders</button>
               <button data-filter="open" aria-pressed="false">On deck</button>
               <button data-filter="done" aria-pressed="false">Shipped</button>
+              <button data-filter="due" aria-pressed="false">Due</button>
             </div>
+            <select id="task-sort" aria-label="Sort tasks">
+              <option value="manual">Sort: manual</option>
+              <option value="due">Sort: due date</option>
+              <option value="priority">Sort: priority</option>
+            </select>
             <input
               type="search"
               id="task-search"
@@ -3759,6 +3873,23 @@
         /></label>
         <span class="combo-meter">⚡ Typing combo ×0</span>
         <label>Due date<input type="date" id="edit-date" /></label>
+        <label
+          >Priority
+          <select id="edit-priority">
+            <option value="none">No priority</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High · panic</option>
+          </select></label
+        >
+        <label
+          >Repeat
+          <select id="edit-repeat">
+            <option value="none">Does not repeat</option>
+            <option value="daily">Every day</option>
+            <option value="weekly">Every week</option>
+          </select></label
+        >
         <div class="controls">
           <button class="action">Save changes</button
           ><button class="secondary" type="button" id="edit-cancel">
@@ -3766,6 +3897,25 @@
           </button>
         </div>
       </form>
+    </dialog>
+    <dialog id="palette" aria-labelledby="palette-title">
+      <h2 id="palette-title">
+        Command <span class="gradient-word">palette.</span>
+      </h2>
+      <input
+        id="palette-input"
+        type="search"
+        placeholder="Type a command… (Ctrl+K)"
+        aria-label="Command palette"
+      />
+      <div id="palette-list" role="listbox" aria-label="Commands"></div>
+      <button class="secondary" id="palette-close">Close</button>
+      <input
+        type="file"
+        id="import-file"
+        accept="application/json,.json"
+        hidden
+      />
     </dialog>
     <dialog id="capsule-reveal" aria-labelledby="reveal-title">
       <div class="reveal-layout">
@@ -4425,6 +4575,7 @@
         <small class="tenant" hidden></small>
         <small class="task-policy" hidden></small>
         <time hidden></time>
+        <small class="priority" hidden></small>
         <select class="bucket"></select>
         <div class="card-controls">
           <button class="barcode" title="Price check">Price check</button>
@@ -4433,6 +4584,7 @@
         </div>
       </article>
     </template>
+    <div id="announcer" class="visually-hidden" aria-live="polite"></div>
     <script>
       const params = new URLSearchParams(location.search);
       let boardId = params.get("board") || "";
@@ -4447,6 +4599,7 @@
       const list = document.querySelector("#list");
       const tabs = document.querySelector(".tabs");
       let filter = "all";
+      let sortMode = "manual";
       let tasks = [
         { title: "Circle back on the vibes", done: false },
         { title: "Disrupt the grocery list", done: false },
@@ -4620,6 +4773,8 @@
       for (const task of tasks) {
         task.createdDay ??= localDay();
         task.id ??= taskId();
+        task.priority ??= "none";
+        task.repeat ??= "none";
         const savedBucket = buckets.find(
           (bucket) =>
             bucket.name === task.category || bucket.legacy === task.category,
@@ -4634,6 +4789,8 @@
       const editor = document.querySelector("#task-editor");
       const editName = document.querySelector("#edit-name");
       const editDate = document.querySelector("#edit-date");
+      const editPriority = document.querySelector("#edit-priority");
+      const editRepeat = document.querySelector("#edit-repeat");
       let editingTask;
       let draggedTask;
 
@@ -4660,6 +4817,86 @@
           "🔥 " + currentStreak() + "-day todo streak";
       }
 
+      const daysKey = "tasknebula.streak-days.v1";
+      let doneDays = [];
+      try {
+        doneDays = JSON.parse(localStorage.getItem(daysKey)) || [];
+      } catch {
+        doneDays = [];
+      }
+
+      const announcer = document.querySelector("#announcer");
+      function announce(message) {
+        announcer.textContent = "";
+        requestAnimationFrame(() => {
+          announcer.textContent = message;
+        });
+      }
+
+      const xpKey = "tasknebula.xp.v1";
+      let xp = 0;
+      try {
+        xp = JSON.parse(localStorage.getItem(xpKey)) || 0;
+      } catch {
+        xp = 0;
+      }
+      function levelFor(points) {
+        return Math.floor(Math.sqrt(points / 50)) + 1;
+      }
+      function updateXpChip() {
+        document.querySelector("#xp-chip").textContent =
+          "⭐ Lv " + levelFor(xp) + " · " + xp + " XP";
+      }
+      function awardXp(points) {
+        xp += points;
+        try {
+          localStorage.setItem(xpKey, JSON.stringify(xp));
+        } catch {
+          document.querySelector("#storage").textContent =
+            "Local save unavailable";
+        }
+        updateXpChip();
+        announce("+" + points + " XP");
+      }
+      updateXpChip();
+
+      function dayPlus(day, amount) {
+        const date = new Date(day + "T12:00:00");
+        date.setDate(date.getDate() + amount);
+        return localDay(date);
+      }
+
+      function renderHeatmap() {
+        const heat = document.querySelector("#streak-heatmap");
+        if (!heat) {
+          return;
+        }
+        heat.replaceChildren();
+        const done = new Set(doneDays);
+        const today = new Date();
+        const start = new Date(today);
+        start.setDate(start.getDate() - (start.getDay() + 19 * 7));
+        for (let week = 0; week < 20; week++) {
+          const column = document.createElement("div");
+          column.className = "hm-col";
+          for (let weekday = 0; weekday < 7; weekday++) {
+            const date = new Date(start);
+            date.setDate(start.getDate() + week * 7 + weekday);
+            const key = localDay(date);
+            const cell = document.createElement("i");
+            const shipped = done.has(key);
+            cell.className = shipped ? "on" : "";
+            if (date > today) {
+              cell.classList.add("future");
+            }
+            cell.title = key + (shipped ? " · shipped" : " · nothing shipped");
+            column.append(cell);
+          }
+          heat.append(column);
+        }
+      }
+      renderHeatmap();
+
       function recordCompletionDay() {
         const day = localDay();
         if (streak.day !== day) {
@@ -4671,6 +4908,19 @@
               "Local save unavailable";
           }
         }
+        if (!doneDays.includes(day)) {
+          doneDays.push(day);
+          if (doneDays.length > 370) {
+            doneDays = doneDays.slice(-370);
+          }
+          try {
+            localStorage.setItem(daysKey, JSON.stringify(doneDays));
+          } catch {
+            document.querySelector("#storage").textContent =
+              "Local save unavailable";
+          }
+        }
+        renderHeatmap();
         displayStreak();
       }
 
@@ -5122,6 +5372,7 @@
       }
 
       const taskRows = new Map();
+      const rowTasks = new Map();
       const lanes = new Map();
       for (const bucket of buckets) {
         const lane = document.createElement("div");
@@ -5166,6 +5417,8 @@
         editingTask.touchedDay = localDay();
         editingTask.title = title;
         editingTask.due = editDate.value;
+        editingTask.priority = editPriority.value;
+        editingTask.repeat = editRepeat.value;
         editor.close();
         save();
         render();
@@ -5266,6 +5519,8 @@
         editingTask = task;
         editName.value = task.title;
         editDate.value = task.due || "";
+        editPriority.value = task.priority || "none";
+        editRepeat.value = task.repeat || "none";
         editor.showModal();
         editName.focus();
       }
@@ -5655,6 +5910,7 @@
           if (
             (filter === "done" && !task.done) ||
             (filter === "open" && (task.done || snoozed)) ||
+            (filter === "due" && (task.done || !task.due || snoozed)) ||
             !task.title.toLowerCase().includes(query)
           ) {
             continue;
@@ -5674,8 +5930,23 @@
           const date = row.querySelector("time");
           if (task.due) {
             date.dateTime = task.due;
-            date.textContent = "📅 " + task.due;
+            const overdue = !task.done && task.due < today;
+            date.textContent =
+              (overdue ? "⚠ " : "📅 ") +
+              task.due +
+              (overdue ? " · overdue" : "");
             date.hidden = false;
+            if (overdue) {
+              row.classList.add("overdue");
+            }
+          }
+          const priorityBadge = row.querySelector(".priority");
+          if (task.priority && task.priority !== "none") {
+            priorityBadge.hidden = false;
+            priorityBadge.classList.add("p-" + task.priority);
+            priorityBadge.textContent =
+              { low: "LOW", medium: "MED", high: "HIGH" }[task.priority] ||
+              "";
           }
           if (!task.done && task.createdDay <= clearanceDay) {
             const sticker = row.querySelector(".clearance");
@@ -5769,6 +6040,27 @@
               delete task.snoozedUntil;
               delete task.warranty;
               recordCompletionDay();
+              const xpGain =
+                10 +
+                ({ low: 2, medium: 5, high: 10 }[task.priority || "none"] ||
+                  0);
+              awardXp(xpGain);
+              announce("Shipped “" + task.title + "” · +" + xpGain + " XP");
+              if (task.repeat && task.repeat !== "none") {
+                tasks.push({
+                  id: taskId(),
+                  title: task.title,
+                  done: false,
+                  category: task.category,
+                  createdDay: localDay(),
+                  due: dayPlus(
+                    task.due || localDay(),
+                    task.repeat === "daily" ? 1 : 7,
+                  ),
+                  repeat: task.repeat,
+                  priority: task.priority || "none",
+                });
+              }
               playCue("complete");
               celebrateCompletion();
               document.querySelector("#crawl").textContent =
@@ -5834,6 +6126,25 @@
           };
           lanes.get(task.category).cards.append(row);
           taskRows.set(task, row);
+          rowTasks.set(row, task);
+        }
+
+        const priorityRank = { high: 3, medium: 2, low: 1, none: 0 };
+        const sorters = {
+          manual: () => 0,
+          due: (a, b) =>
+            (a.due || "9999-99-99").localeCompare(b.due || "9999-99-99") ||
+            (a.createdDay || "").localeCompare(b.createdDay || ""),
+          priority: (a, b) =>
+            (priorityRank[b.priority || "none"] || 0) -
+              (priorityRank[a.priority || "none"] || 0) ||
+            (a.due || "9999-99-99").localeCompare(b.due || "9999-99-99"),
+        };
+        const compare = sorters[sortMode] || sorters.manual;
+        for (const { cards } of lanes.values()) {
+          [...cards.children]
+            .sort((rowA, rowB) => compare(rowTasks.get(rowA), rowTasks.get(rowB)))
+            .forEach((row) => cards.append(row));
         }
 
         const empty = document.querySelector("#empty");
@@ -5847,6 +6158,7 @@
             ? "The remaining tasks are snoozing. Find them in All orders."
             : "All clear. Every mission is complete.",
           done: "No shipments yet. Check off a task to send it out.",
+          due: "No dated tasks here. Set a due date via Edit.",
         };
         empty.textContent = query
           ? "No matching tasks in this view."
@@ -5994,6 +6306,7 @@
         save();
         render();
         playCue("add");
+        announce("Added task “" + title + "”");
         flyIn(taskRows.get(task), source);
       }
 
@@ -6033,7 +6346,257 @@
           render();
         };
       }
+      const sortSelect = document.querySelector("#task-sort");
+      sortSelect.onchange = () => {
+        sortMode = sortSelect.value;
+        render();
+      };
+      window.addEventListener("storage", (event) => {
+        if (event.key !== boardKey()) {
+          return;
+        }
+        try {
+          const saved = localStorage.getItem(boardKey());
+          if (saved === null) {
+            return;
+          }
+          const data = JSON.parse(saved);
+          tasks = boardId ? data.tasks : data;
+          for (const task of tasks) {
+            task.createdDay ??= localDay();
+            task.id ??= taskId();
+            task.priority ??= "none";
+            task.repeat ??= "none";
+          }
+          render();
+        } catch {
+          // Another tab wrote something unreadable; keep our copy.
+        }
+      });
       render();
+
+      const palette = document.querySelector("#palette");
+      const paletteInput = document.querySelector("#palette-input");
+      const paletteList = document.querySelector("#palette-list");
+      const importFile = document.querySelector("#import-file");
+      let paletteIndex = 0;
+
+      function exportBackup() {
+        const data = {};
+        for (let index = 0; index < localStorage.length; index++) {
+          const key = localStorage.key(index);
+          if (key && key.startsWith("tasknebula.")) {
+            data[key] = localStorage.getItem(key);
+          }
+        }
+        const blob = new Blob([JSON.stringify(data, null, 2)], {
+          type: "application/json",
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "tasknebula-backup.json";
+        link.click();
+        URL.revokeObjectURL(url);
+        announce("Backup exported.");
+      }
+
+      importFile.onchange = () => {
+        const file = importFile.files[0];
+        importFile.value = "";
+        if (!file) {
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(reader.result);
+            if (
+              !data ||
+              typeof data !== "object" ||
+              !Object.keys(data).some((key) => key.startsWith("tasknebula."))
+            ) {
+              throw new Error();
+            }
+            if (
+              !window.confirm(
+                "Replace all local TaskNebula data with this backup?",
+              )
+            ) {
+              return;
+            }
+            for (const [key, value] of Object.entries(data)) {
+              if (key.startsWith("tasknebula.")) {
+                localStorage.setItem(key, value);
+              }
+            }
+            announce("Backup imported. Reloading.");
+            location.reload();
+          } catch {
+            announce("That file is not a TaskNebula backup.");
+          }
+        };
+        reader.readAsText(file);
+      };
+
+      function resetBoard() {
+        if (
+          !window.confirm(
+            "Delete every task and all local TaskNebula data? This cannot be undone.",
+          )
+        ) {
+          return;
+        }
+        const keys = [];
+        for (let index = 0; index < localStorage.length; index++) {
+          const key = localStorage.key(index);
+          if (key && key.startsWith("tasknebula.")) {
+            keys.push(key);
+          }
+        }
+        for (const key of keys) {
+          localStorage.removeItem(key);
+        }
+        location.reload();
+      }
+
+      function paletteCommands() {
+        const clickTab = (name) => () =>
+          tabs.querySelector("[data-filter=" + name + "]").click();
+        const setSort = (value) => () => {
+          sortSelect.value = value;
+          sortMode = value;
+          render();
+        };
+        return [
+          { label: "➕ New task", run: () => input.focus() },
+          { label: "🔍 Search tasks", run: () => searchBox.focus() },
+          { label: "🗂 Filter: all orders", run: clickTab("all") },
+          { label: "🗂 Filter: on deck", run: clickTab("open") },
+          { label: "🗂 Filter: shipped", run: clickTab("done") },
+          { label: "🗂 Filter: due", run: clickTab("due") },
+          { label: "↕ Sort: manual", run: setSort("manual") },
+          { label: "↕ Sort: due date", run: setSort("due") },
+          { label: "↕ Sort: priority", run: setSort("priority") },
+          { label: "🔊 Toggle sound", run: () => soundToggle.click() },
+          { label: "🎤 Toggle Laser Karaoke theme", run: () => claim.click() },
+          {
+            label: "🎰 Scroll to capsule machine",
+            run: () =>
+              document
+                .querySelector("#capsule-title")
+                .scrollIntoView({ behavior: "instant", block: "start" }),
+          },
+          { label: "💾 Export backup", run: exportBackup },
+          { label: "📥 Import backup", run: () => importFile.click() },
+          { label: "🗑 Reset all local data", run: resetBoard },
+        ];
+      }
+
+      function filteredPaletteCommands() {
+        const query = paletteInput.value.trim().toLowerCase();
+        return paletteCommands().filter((command) =>
+          command.label.toLowerCase().includes(query),
+        );
+      }
+
+      function renderPalette() {
+        const commands = filteredPaletteCommands();
+        paletteIndex = Math.min(
+          paletteIndex,
+          Math.max(commands.length - 1, 0),
+        );
+        paletteList.replaceChildren();
+        commands.forEach((command, index) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.setAttribute("role", "option");
+          button.textContent = command.label;
+          button.setAttribute("aria-selected", index === paletteIndex);
+          button.classList.toggle("active", index === paletteIndex);
+          button.onclick = () => runPaletteCommand(command);
+          paletteList.append(button);
+        });
+        if (!commands.length) {
+          const empty = document.createElement("p");
+          empty.textContent = "No matching commands.";
+          paletteList.append(empty);
+        }
+      }
+
+      function runPaletteCommand(command) {
+        palette.close();
+        command.run();
+      }
+
+      function openPalette() {
+        paletteInput.value = "";
+        paletteIndex = 0;
+        renderPalette();
+        if (!palette.open) {
+          palette.showModal();
+        }
+        paletteInput.focus();
+      }
+
+      paletteInput.oninput = () => {
+        paletteIndex = 0;
+        renderPalette();
+      };
+      paletteInput.onkeydown = (event) => {
+        const commands = filteredPaletteCommands();
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          if (commands.length) {
+            paletteIndex =
+              (paletteIndex +
+                (event.key === "ArrowDown" ? 1 : -1) +
+                commands.length) %
+              commands.length;
+            renderPalette();
+            paletteList.children[paletteIndex]?.scrollIntoView({
+              block: "nearest",
+            });
+          }
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          if (commands[paletteIndex]) {
+            runPaletteCommand(commands[paletteIndex]);
+          }
+        }
+      };
+      document.querySelector("#palette-close").onclick = () => palette.close();
+
+      document.addEventListener("keydown", (event) => {
+        if (document.querySelector("dialog[open]")) {
+          return;
+        }
+        const active = document.activeElement;
+        const typing =
+          active &&
+          (active.tagName === "INPUT" ||
+            active.tagName === "TEXTAREA" ||
+            active.tagName === "SELECT" ||
+            active.isContentEditable);
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+          event.preventDefault();
+          openPalette();
+          return;
+        }
+        if (typing || event.ctrlKey || event.metaKey || event.altKey) {
+          return;
+        }
+        if (event.key === "/") {
+          event.preventDefault();
+          searchBox.focus();
+        } else if (event.key === "?") {
+          event.preventDefault();
+          openPalette();
+        } else if (event.key.toLowerCase() === "n") {
+          event.preventDefault();
+          input.focus();
+        }
+      });
 
       const pitchline = document.querySelector("#pitchline");
       let pitchIndex = 0;
@@ -6275,6 +6838,10 @@
           document.querySelector("#balance").textContent +=
             " · Premium opens: " + premiumLeft + " / " + premiumOpens;
         }
+        document.querySelector("#balance").textContent +=
+          " · Guaranteed Rare in " +
+          Math.max(0, 10 - (club.pity || 0)) +
+          " pulls";
         const exhausted = !free && !club.tickets && !premiumLeft;
         offer.hidden = !exhausted;
         document.querySelector("#get-premium").hidden = Boolean(club.premium);
@@ -6368,11 +6935,19 @@
             return;
           }
           const roll = Math.random();
+          club.pity = (club.pity || 0) + 1;
           let tierStart = 0;
-          if (roll >= 0.9) {
+          if (club.pity >= 30) {
+            tierStart = 4;
+          } else if (club.pity >= 10) {
+            tierStart = 2;
+          } else if (roll >= 0.9) {
             tierStart = 4;
           } else if (roll >= 0.6) {
             tierStart = 2;
+          }
+          if (tierStart >= 2) {
+            club.pity = 0;
           }
           const badge = badges[tierStart + Math.floor(Math.random() * 2)];
           club.badges[badge.name] = (club.badges[badge.name] || 0) + 1;
@@ -8367,7 +8942,9 @@
           rank.textContent = "#" + (index + 1);
           const handle = document.createElement("strong");
           const isPlayer = player && name === player.name;
-          handle.textContent = isPlayer ? name + " (you)" : name;
+          handle.textContent = isPlayer
+            ? name + " (you) · Lv " + levelFor(xp)
+            : name;
           item.classList.toggle("my-rank", Boolean(isPlayer));
           const points = document.createElement("span");
           points.className = "points";
@@ -8387,6 +8964,10 @@
         }
       }
       renderLeague();
+
+      if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+        navigator.serviceWorker.register("sw.js").catch(() => {});
+      }
     </script>
   </body>
 </html>
