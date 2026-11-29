@@ -103,3 +103,39 @@ export function pacePrediction(tasks, doneDays, today = localDay()) {
     daysLeft: Math.ceil(open / perDay),
   };
 }
+
+export const SNAPSHOT_LIMIT = 30;
+
+export function boardSnapshot(tasks, today = localDay()) {
+  const open = tasks.filter((task) => !task.done);
+  return {
+    day: today,
+    total: tasks.length,
+    open: open.length,
+    done: tasks.length - open.length,
+    overdue: open.filter((task) => task.due && task.due < today).length,
+    dueToday: open.filter((task) => task.due === today).length,
+  };
+}
+
+export function pushSnapshot(snapshots, snapshot, limit = SNAPSHOT_LIMIT) {
+  const next = [
+    ...(snapshots || []).filter((entry) => entry.day !== snapshot.day),
+    snapshot,
+  ];
+  return next.sort((a, b) => a.day.localeCompare(b.day)).slice(-limit);
+}
+
+export function snapshotTrend(snapshots) {
+  const list = snapshots || [];
+  if (list.length < 2) {
+    return { days: list.length, doneDelta: 0, openDelta: 0 };
+  }
+  const first = list[0];
+  const last = list[list.length - 1];
+  return {
+    days: list.length,
+    doneDelta: last.done - first.done,
+    openDelta: last.open - first.open,
+  };
+}

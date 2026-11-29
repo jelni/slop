@@ -26,9 +26,12 @@ import {
 } from "./core/schedule.js";
 import { evaluateAwards } from "./core/awards.js";
 import {
+  boardSnapshot,
   bucketDistribution,
   completionTrend,
   pacePrediction,
+  pushSnapshot,
+  snapshotTrend,
   weekdayHistogram,
 } from "./core/stats.js";
 import {
@@ -2801,6 +2804,10 @@ window.addEventListener("storage", (event) => {
 render();
 applyFlags();
 spawnRecurringTemplates();
+const snapshotsKey = "tasknebula.snapshots.v1";
+let snapshots = loadJSON(localStorage, snapshotsKey, []);
+snapshots = pushSnapshot(snapshots, boardSnapshot(tasks, localDay()));
+saveJSON(localStorage, snapshotsKey, snapshots);
 applyLocale();
 applyComfort();
 applySplit();
@@ -4904,6 +4911,44 @@ function searchHistoryDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function snapshotsDialog() {
+  const trend = snapshotTrend(snapshots);
+  openService(
+    "📸 Board snapshots",
+    snapshots.length
+      ? trend.days +
+          " day(s) tracked · done " +
+          (trend.doneDelta >= 0 ? "+" : "") +
+          trend.doneDelta +
+          " · open " +
+          (trend.openDelta >= 0 ? "+" : "") +
+          trend.openDelta
+      : "No snapshots yet",
+    "A snapshot is saved once per day when the board loads.",
+  );
+  if (snapshots.length) {
+    const listEl = document.createElement("ul");
+    listEl.className = "stats-list";
+    for (const snap of snapshots.slice(-10).reverse()) {
+      const item = document.createElement("li");
+      item.textContent =
+        snap.day +
+        " · " +
+        snap.total +
+        " total · " +
+        snap.open +
+        " open · " +
+        snap.done +
+        " done · " +
+        snap.overdue +
+        " overdue";
+      listEl.append(item);
+    }
+    serviceContent.append(listEl);
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
 function spawnRecurringTemplates() {
   const result = recurringDue(templates, localDay());
   if (!result.toSpawn.length) {
@@ -6526,6 +6571,7 @@ function paletteCommands() {
     { label: "🏅 Daily challenge", run: dailyChallengeCommand },
     { label: "🛠 Capsule workshop", run: capsuleWorkshop },
     { label: "📊 Charts & pace prediction", run: chartsDialog },
+    { label: "📸 Board snapshots", run: snapshotsDialog },
     ...(readOnly
       ? []
       : [{ label: "🔗 Publish read-only link", run: publishSnapshot }]),
