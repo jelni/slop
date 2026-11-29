@@ -83,6 +83,28 @@ for (const match of sw.matchAll(/"\.\/([^"]+)"/g)) {
   }
 }
 
+const budgets = [
+  ["index.html", 200_000],
+  ["assets/styles.css", 400_000],
+];
+for (const [rel, maxBytes] of budgets) {
+  const size = statSync(join(root, rel)).size;
+  if (size > maxBytes) {
+    fail(`size budget: ${rel} is ${size} bytes (max ${maxBytes})`);
+  } else {
+    ok(`size budget: ${rel} is ${size}/${maxBytes} bytes`);
+  }
+}
+let jsBytes = 0;
+for (const file of listJs(join(root, "js"))) {
+  jsBytes += statSync(file).size;
+}
+if (jsBytes > 400_000) {
+  fail(`size budget: js/ totals ${jsBytes} bytes (max 400000)`);
+} else {
+  ok(`size budget: js/ totals ${jsBytes}/400000 bytes`);
+}
+
 if (failures) {
   console.error(`\n${failures} check(s) failed`);
   process.exit(1);

@@ -38,6 +38,7 @@ import {
 } from "./core/twenty48.js";
 import { canPrestige, prestigeReward } from "./core/prestige.js";
 import { mergeTasks } from "./core/merge.js";
+import { createKonamiMatcher } from "./core/konami.js";
 
 const params = new URLSearchParams(location.search);
 let boardId = params.get("board") || "";
@@ -101,6 +102,21 @@ function updateChannel() {
       break;
     case "mcp":
       const result = {
+        tools: [
+          {
+            name: "add_task",
+            description: "Create a task; parses #tags, !priority, @date",
+          },
+          {
+            name: "complete_task",
+            description: "Mark a task done; awards XP/coins",
+          },
+          { name: "list_tasks", description: "List board tasks with status" },
+          {
+            name: "pull_capsule",
+            description: "Gacha pull (daily free + premium/tickets)",
+          },
+        ],
         content: [
           {
             type: "text",
@@ -2100,6 +2116,26 @@ for (const tab of tabs.children) {
     render();
   };
 }
+const voiceButton = document.querySelector("#voice-add");
+const SpeechRecognitionCtor =
+  window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SpeechRecognitionCtor) {
+  voiceButton.hidden = true;
+} else {
+  voiceButton.onclick = () => {
+    const recognition = new SpeechRecognitionCtor();
+    recognition.lang = navigator.language;
+    recognition.onresult = (event) => {
+      input.value = event.results[0][0].transcript;
+      input.focus();
+    };
+    recognition.onend = () => {
+      voiceButton.textContent = "🎤";
+    };
+    voiceButton.textContent = "🎙️";
+    recognition.start();
+  };
+}
 const sortSelect = document.querySelector("#task-sort");
 sortSelect.onchange = () => {
   sortMode = sortSelect.value;
@@ -3878,7 +3914,12 @@ paletteInput.onkeydown = (event) => {
 };
 document.querySelector("#palette-close").onclick = () => palette.close();
 
+const konami = createKonamiMatcher();
 document.addEventListener("keydown", (event) => {
+  if (konami.push(event.key)) {
+    launchConfetti(document.body);
+    announce("🐬 Konami! Thirty dolphins descend.");
+  }
   if (document.querySelector("dialog[open]")) {
     return;
   }
