@@ -7799,10 +7799,20 @@
       }
 
       function startReaction() {
-        beginBoard(
-          1,
-          "Wait for the pad to glow green, then click it as fast as you can.",
-        );
+        const cabinet = document.querySelector("#arcade-machine");
+        const board = cabinet.querySelector("#puzzle-board");
+        const status = cabinet.querySelector("#arcade-status");
+        const score = cabinet.querySelector("#arcade-score");
+        const help = cabinet.querySelector("#arcade-help");
+        const claimReport = cabinet.querySelector("#mine-claim");
+        claimReport.hidden = true;
+        claimReport.onclick = null;
+        board.style.setProperty("--columns", 1);
+        board.replaceChildren();
+        help.textContent =
+          "Wait for the pad to glow green, then click it as fast as you can.";
+        status.textContent = "";
+        score.textContent = "";
         const pad = document.createElement("button");
         pad.className = "action";
         pad.style.cssText = "width:100%;min-height:140px;font-size:1.2rem;";
@@ -7812,9 +7822,6 @@
         let armedAt = 0;
         let timeout = null;
         pad.onclick = () => {
-          if (finished) {
-            return;
-          }
           if (phase === "idle") {
             phase = "waiting";
             pad.textContent = "Wait for it…";
@@ -8407,7 +8414,10 @@
       }
 
       function rageQuit() {
-        resetCombo();
+        for (const meter of document.querySelectorAll(".combo-meter")) {
+          meter.textContent = "⚡ Typing combo ×0";
+          meter.classList.remove("power-on");
+        }
         if (!achievements.includes("dramatic-exit")) {
           achievements.push("dramatic-exit");
           try {
