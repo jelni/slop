@@ -2140,6 +2140,15 @@ function render() {
       bossBadge.title = "Defeat by completing all subtasks";
     }
     const blockedBadge = row.querySelector(".blocked");
+    blockedBadge.style.cursor = "pointer";
+    blockedBadge.onclick = () => {
+      task.blocks = [];
+      task.touchedDay = localDay();
+      logActivity("edit", task.title, task);
+      save();
+      render();
+      announce("Unblocked “" + task.title + "”.");
+    };
     if (isBlocked(task, tasks)) {
       blockedBadge.hidden = false;
       blockedBadge.title =
