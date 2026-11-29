@@ -1557,6 +1557,14 @@ service.addEventListener("close", () => {
   stopMeetingTimer();
 });
 
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && focusState.running) {
+    focusState = { ...focusState, running: false };
+    stopFocusTimer();
+    announce("Focus timer paused (tab hidden).");
+  }
+});
+
 const returnsByBoard = new Map();
 function returnsLedger() {
   const key = boardKey();
