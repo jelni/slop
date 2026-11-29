@@ -2062,6 +2062,28 @@ function render() {
       if (overdue) {
         row.classList.add("overdue");
       }
+      date.style.cursor = "pointer";
+      date.title = "Click to reschedule";
+      date.onclick = () => {
+        const value = window.prompt(
+          "New due date for “" + task.title + "” (YYYY-MM-DD, blank to clear):",
+          task.due,
+        );
+        if (value === null) {
+          return;
+        }
+        const next = value.trim();
+        if (next && !/^\d{4}-\d{2}-\d{2}$/.test(next)) {
+          announce("Use YYYY-MM-DD.");
+          return;
+        }
+        task.due = next;
+        task.touchedDay = localDay();
+        logActivity("edit", task.title, task);
+        save();
+        render();
+        announce(next ? "Due " + next + "." : "Due date cleared.");
+      };
     }
     const priorityBadge = row.querySelector(".priority");
     if (task.priority && task.priority !== "none") {
