@@ -111,3 +111,12 @@ describe("eod/eow/weekend shortcuts", () => {
     );
   });
 });
+
+describe("hour estimates", () => {
+  it("parses ~Nh as hours and ~Nm as minutes", () => {
+    assert.equal(parseTaskInput("deep work ~2h", "2026-06-10").est, 120);
+    assert.equal(parseTaskInput("quick fix ~30m", "2026-06-10").est, 30);
+    const parsed = parseTaskInput("deep work ~2h", "2026-06-10");
+    assert.equal(parsed.title, "deep work");
+  });
+});
