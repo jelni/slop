@@ -58,6 +58,9 @@ const ASSETS = [
   "./js/core/stale.js",
   "./js/core/goals.js",
   "./js/core/mood.js",
+  "./js/core/migrate.js",
+  "./js/core/ics.js",
+  "./js/core/wrapped.js",
 ];
 
 self.addEventListener("install", (event) => {

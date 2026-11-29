@@ -5,6 +5,7 @@ import {
   BUCKETS,
   nextDue,
   normalizeTask,
+  partitionArchived,
   pinnedFirst,
   shuffled,
   SORTERS,
@@ -36,6 +37,9 @@ import {
   randomStamp,
   tallyVotes,
 } from "./core/coop.js";
+import { percentUsed, runMigrations } from "./core/migrate.js";
+import { parseIcs } from "./core/ics.js";
+import { yearInReview } from "./core/wrapped.js";
 import { stationId as makeStationId, taskId } from "./core/id.js";
 import {
   BADGES,
@@ -175,6 +179,11 @@ try {
 } catch {
   document.querySelector("#storage").textContent = "Local save unavailable";
 }
+
+runMigrations(localStorage, {
+  [KEYS.missions]: (saved) =>
+    (Array.isArray(saved) ? saved : []).map((task) => normalizeTask(task)),
+});
 
 if (location.hash.startsWith("#view=")) {
   try {
@@ -4450,6 +4459,119 @@ function chartsDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function importIcs() {
+  const picker = document.createElement("input");
+  picker.type = "file";
+  picker.accept = ".ics,text/calendar";
+  picker.onchange = () => {
+    const file = picker.files[0];
+    if (!file) {
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const events = parseIcs(String(reader.result));
+      let added = 0;
+      for (const event of events) {
+        tasks.push(
+          normalizeTask({
+            id: taskId(),
+            title: event.title,
+            done: false,
+            category: suggestBucket(event.title),
+            createdDay: localDay(),
+            due: event.due,
+            repeat: event.repeat,
+          }),
+        );
+        added++;
+      }
+      if (added) {
+        save();
+        render();
+        announce("Imported " + added + " events from iCal.");
+      } else {
+        announce("No events found in that file.");
+      }
+    };
+    reader.readAsText(file);
+  };
+  picker.click();
+}
+
+function wrappedDialog() {
+  const year = new Date().getFullYear();
+  const report = yearInReview({
+    doneDays,
+    activity,
+    xp,
+    badges: club.badges,
+    tasks,
+    year,
+  });
+  openService(
+    "🎬 TN Rewind",
+    year + " in review",
+    "The Department of Upward Lines presents your year, wrapped.",
+  );
+  const list = document.createElement("ul");
+  list.className = "stats-list";
+  const rows = [
+    ["Days active", report.daysActive],
+    ["Tasks shipped", report.shipped],
+    ["Best streak", report.bestStreak + " days"],
+    ["Top department", report.topCategory || "—"],
+    ["Level reached", "Lv " + report.level],
+    ["Badges collected", report.badges],
+    ["Still on deck", report.openTasks],
+  ];
+  for (const [label, value] of rows) {
+    const item = document.createElement("li");
+    item.textContent = label + ": " + value;
+    list.append(item);
+  }
+  serviceContent.append(list);
+  serviceButton("Back to the board", closeService, true);
+}
+
+function autoArchive() {
+  const { keep, archived } = partitionArchived(tasks, localDay(), 30);
+  if (!archived.length) {
+    announce("Nothing old enough to archive.");
+    return;
+  }
+  const ledger = returnsLedger();
+  for (const task of archived) {
+    ledger.unshift({ task, index: tasks.indexOf(task) });
+  }
+  tasks = keep;
+  save();
+  saveReturns();
+  render();
+  announce(
+    "Archived " +
+      archived.length +
+      " shipped tasks (>30d). Trash can restore them.",
+  );
+}
+
+async function storageUsage() {
+  let text = "Storage estimate unavailable in this browser.";
+  if (navigator.storage?.estimate) {
+    const { usage, quota } = await navigator.storage.estimate();
+    const pct = percentUsed(usage, quota);
+    text =
+      "Using " +
+      Math.round(usage / 1048576) +
+      " MB of " +
+      Math.round(quota / 1048576) +
+      " MB" +
+      (pct === null ? "" : " (" + pct + "%)");
+  }
+  openService("💾 Storage", "Local storage", text);
+  serviceButton("Back to the board", closeService, true);
+}
+
 function rageQuit() {
   for (const meter of document.querySelectorAll(".combo-meter")) {
     meter.textContent = "⚡ Typing combo ×0";
@@ -5239,6 +5361,10 @@ function paletteCommands() {
         boardChannel.postMessage({ key: boardKey(), burst: true });
       },
     },
+    { label: "📥 Import ICS calendar", run: importIcs },
+    { label: "🎬 Year in review", run: wrappedDialog },
+    { label: "🗄 Auto-archive shipped (>30d)", run: autoArchive },
+    { label: "💾 Storage usage", run: storageUsage },
     { label: "🔊 Toggle sound", run: () => soundToggle.click() },
     { label: "🎤 Toggle Laser Karaoke theme", run: () => claim.click() },
     {

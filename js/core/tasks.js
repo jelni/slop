@@ -101,3 +101,22 @@ export function shuffled(items, rand = Math.random) {
   }
   return result;
 }
+
+export function partitionArchived(tasks, today, days = 30) {
+  const cutoff = new Date(today + "T12:00:00");
+  cutoff.setDate(cutoff.getDate() - days);
+  const cutoffDay = cutoff.toLocaleDateString("en-CA");
+  const keep = [];
+  const archived = [];
+  for (const task of tasks) {
+    if (
+      task.done &&
+      (task.touchedDay || task.createdDay || today) <= cutoffDay
+    ) {
+      archived.push(task);
+    } else {
+      keep.push(task);
+    }
+  }
+  return { keep, archived };
+}

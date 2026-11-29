@@ -4,6 +4,7 @@ import {
   BUCKETS,
   nextDue,
   normalizeTask,
+  partitionArchived,
   pinnedFirst,
   shuffled,
   SORTERS,
@@ -133,5 +134,31 @@ describe("taskOfTheDay", () => {
       taskOfTheDay([{ title: "a", done: true }], "2026-06-10"),
       null,
     );
+  });
+});
+
+describe("partitionArchived", () => {
+  it("splits done-old tasks from the rest", () => {
+    const tasks = [
+      {
+        title: "old done",
+        done: true,
+        touchedDay: "2026-01-01",
+        createdDay: "2026-01-01",
+      },
+      {
+        title: "new done",
+        done: true,
+        touchedDay: "2026-06-09",
+        createdDay: "2026-06-09",
+      },
+      { title: "open", done: false, createdDay: "2026-01-01" },
+    ];
+    const { keep, archived } = partitionArchived(tasks, "2026-06-10", 30);
+    assert.deepEqual(
+      archived.map((t) => t.title),
+      ["old done"],
+    );
+    assert.equal(keep.length, 2);
   });
 });
