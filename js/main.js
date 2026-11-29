@@ -5204,6 +5204,9 @@ function stopFocusTimer() {
     clearInterval(focusTimerId);
     focusTimerId = null;
   }
+  if (document.title !== baseTitle) {
+    document.title = baseTitle;
+  }
 }
 
 function focusStep() {
@@ -5220,6 +5223,9 @@ function focusStep() {
         ? "Focus block complete — break time."
         : "Break over — back to focus.",
     );
+  }
+  if (focusState.running) {
+    document.title = "⏱ " + focusLabel(focusState) + " · " + baseTitle;
   }
   if (focusDialogOpen && service.open) {
     document.querySelector("#service-title").textContent =
@@ -6258,6 +6264,7 @@ const petKey = KEYS.petCare;
 let petCare =
   loadJSON(localStorage, petKey, null) || defaultPetCare(localDay());
 petCare = careDecay(petCare, localDay());
+const baseTitle = document.title;
 let focusState = newFocusState("pomodoro");
 let focusTimerId = null;
 let focusDialogOpen = false;
