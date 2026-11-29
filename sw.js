@@ -68,6 +68,8 @@ const ASSETS = [
   "./js/core/suggest.js",
   "./js/core/bulk.js",
   "./js/core/backup.js",
+  "./js/core/graph.js",
+  "./js/core/time.js",
 ];
 
 self.addEventListener("install", (event) => {

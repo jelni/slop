@@ -93,6 +93,8 @@ import {
   collectBackup,
   parseBackup,
 } from "./core/backup.js";
+import { renderGraph, topoOrder } from "./core/graph.js";
+import { formatDuration, timeReport } from "./core/time.js";
 import { KEYS, loadJSON, makeBoardKey, saveJSON } from "./core/storage.js";
 import { parseTaskInput } from "./core/nlp.js";
 import { matchesFilter } from "./core/filters.js";
@@ -2000,6 +2002,7 @@ function render() {
         "day " +
         (days + 1) +
         (task.est ? " · ~" + task.est + "m est" : "") +
+        (task.timeMs ? " · ⏱ " + formatDuration(task.timeMs) : "") +
         (task.energy && task.energy !== "none" ? " · ⚡" + task.energy : "");
     }
     if (task.assignee) {
@@ -4436,6 +4439,58 @@ function bulkDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function graphDialog() {
+  const text = renderGraph(tasks);
+  openService(
+    "🕸 Dependency graph",
+    tasks.length + " task(s) on the board",
+    text,
+  );
+  const order = topoOrder(tasks);
+  if (order.length) {
+    const byId = new Map(tasks.map((task) => [task.id, task]));
+    const listEl = document.createElement("ol");
+    for (const id of order) {
+      const item = document.createElement("li");
+      item.textContent = byId.get(id)?.title || id;
+      listEl.append(item);
+    }
+    const heading = document.createElement("p");
+    heading.textContent = "Suggested order (blockers first):";
+    serviceContent.append(heading, listEl);
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
+function timeReportDialog() {
+  const report = timeReport(tasks);
+  openService(
+    "⏱ Time report",
+    formatDuration(report.totalMs) +
+      " tracked · " +
+      report.running +
+      " running",
+    report.rows.length
+      ? "Longest-tracked tasks first."
+      : "No time tracked yet — press ⏱ on a task card to start.",
+  );
+  if (report.rows.length) {
+    const listEl = document.createElement("ul");
+    listEl.className = "stats-list";
+    for (const row of report.rows.slice(0, 10)) {
+      const item = document.createElement("li");
+      item.textContent =
+        formatDuration(row.ms) +
+        (row.running ? " (running)" : "") +
+        " — " +
+        row.title;
+      listEl.append(item);
+    }
+    serviceContent.append(listEl);
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
 function spawnRecurringTemplates() {
   const result = recurringDue(templates, localDay());
   if (!result.toSpawn.length) {
@@ -5957,6 +6012,8 @@ function paletteCommands() {
     { label: "🧾 Template manager", run: templateManager },
     { label: "💡 Smart suggestions", run: smartSuggestions },
     { label: "☑ Bulk actions", run: bulkDialog },
+    { label: "🕸 Dependency graph", run: graphDialog },
+    { label: "⏱ Time report", run: timeReportDialog },
     { label: "🧍 Cycle card density", run: cycleDensity },
     {
       label:

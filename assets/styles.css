@@ -3606,3 +3606,7 @@ html[data-split="on"] #task-detail {
     margin: 1.5cm;
   }
 }
+
+#service-content {
+  white-space: pre-wrap;
+}
