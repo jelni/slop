@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { GROUP_MODES, laneKeyFor } from "../js/core/groups.js";
+import {
+  EISENHOWER_LANES,
+  GROUP_MODES,
+  eisenhowerQuadrant,
+  laneKeyFor,
+} from "../js/core/groups.js";
 
 const TODAY = "2026-06-10";
 
@@ -36,5 +41,41 @@ describe("laneKeyFor", () => {
       "🧺 Chore Goblin HQ",
     );
     assert.equal(GROUP_MODES.includes("status"), true);
+  });
+});
+
+describe("eisenhower mode", () => {
+  it("is a registered group mode", () => {
+    assert.ok(GROUP_MODES.includes("eisenhower"));
+  });
+
+  it("maps urgent x important to quadrants", () => {
+    const q = (task) => laneKeyFor(task, "eisenhower", TODAY);
+    assert.equal(q({ done: true }), "Shipped");
+    assert.equal(q({ priority: "high", due: TODAY }), EISENHOWER_LANES[0]);
+    assert.equal(
+      q({ priority: "medium", due: "2026-06-09" }),
+      EISENHOWER_LANES[0],
+    );
+    assert.equal(
+      q({ priority: "high", due: "2026-06-20" }),
+      EISENHOWER_LANES[1],
+    );
+    assert.equal(q({ priority: "medium" }), EISENHOWER_LANES[1]);
+    assert.equal(q({ priority: "low", due: TODAY }), EISENHOWER_LANES[2]);
+    assert.equal(
+      q({ priority: "none", due: "2026-06-01" }),
+      EISENHOWER_LANES[2],
+    );
+    assert.equal(q({}), EISENHOWER_LANES[3]);
+    assert.equal(q({ priority: "low" }), EISENHOWER_LANES[3]);
+  });
+
+  it("eisenhowerQuadrant matches laneKeyFor", () => {
+    const task = { priority: "high", due: TODAY };
+    assert.equal(
+      eisenhowerQuadrant(task, TODAY),
+      laneKeyFor(task, "eisenhower", TODAY),
+    );
   });
 });

@@ -8,7 +8,33 @@ export const GROUP_MODES = [
   "assignee",
   "priority",
   "due",
+  "eisenhower",
 ];
+
+export const EISENHOWER_LANES = [
+  "🔥 Do first — urgent + important",
+  "📅 Schedule — important",
+  "🙋 Delegate — urgent",
+  "🗑 Drop — neither",
+];
+
+export function eisenhowerQuadrant(task, today) {
+  if (task.done) {
+    return "Shipped";
+  }
+  const urgent = Boolean(task.due && task.due <= today);
+  const important = task.priority === "high" || task.priority === "medium";
+  if (urgent && important) {
+    return EISENHOWER_LANES[0];
+  }
+  if (important) {
+    return EISENHOWER_LANES[1];
+  }
+  if (urgent) {
+    return EISENHOWER_LANES[2];
+  }
+  return EISENHOWER_LANES[3];
+}
 
 export const STATUS_LANES = ["On deck", "Snoozed", "Shipped"];
 
@@ -53,6 +79,9 @@ export function laneKeyFor(task, mode, today) {
       return "This week";
     }
     return "Later";
+  }
+  if (mode === "eisenhower") {
+    return eisenhowerQuadrant(task, today);
   }
   return task.category;
 }
