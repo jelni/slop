@@ -9613,9 +9613,6 @@ const adPaceSlider = document.querySelector("#ad-pace");
 let adPaceIndex = Number(loadJSON(localStorage, adPaceKey, 1));
 const mutedKey = KEYS.mutedBrands;
 let mutedBrands = loadJSON(localStorage, mutedKey, []);
-const hintedClose = document.querySelector(
-  ".studio-sidebar .spot-heading button",
-);
 const dismissTip = document.createElement("small");
 const cookieNotice = document.querySelector("#cookie-notice");
 const cookieKey = KEYS.cookieNotice;
@@ -18488,8 +18485,13 @@ for (const slot of document.querySelectorAll("[data-spot]")) {
 dismissTip.id = "ad-dismiss-tip";
 dismissTip.setAttribute("role", "tooltip");
 dismissTip.textContent = "Tap × to dismiss this ad. ↑";
-hintedClose.setAttribute("aria-describedby", dismissTip.id);
-hintedClose.parentElement.after(dismissTip);
+const hintedClose = document.querySelector(
+  ".studio-sidebar .spot-heading button",
+);
+if (hintedClose) {
+  hintedClose.setAttribute("aria-describedby", dismissTip.id);
+  hintedClose.parentElement.after(dismissTip);
+}
 function showCookieNotice() {
   try {
     cookieNotice.hidden = Boolean(localStorage.getItem(cookieKey));
