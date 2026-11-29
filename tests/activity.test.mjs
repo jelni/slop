@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatActivity, recordActivity } from "../js/core/activity.js";
+import {
+  activityFeed,
+  formatActivity,
+  groupActivityByDay,
+  recordActivity,
+} from "../js/core/activity.js";
 import { CHANGELOG } from "../js/core/changelog.js";
 
 describe("recordActivity", () => {
@@ -50,5 +55,34 @@ describe("CHANGELOG", () => {
       assert.match(entry.version, /^\d+\.\d+$/);
       assert.ok(entry.items.length > 0);
     }
+  });
+});
+
+describe("activityFeed and groupActivityByDay", () => {
+  it("limits the feed", () => {
+    const log = Array.from({ length: 50 }, (_, i) => ({
+      action: "add",
+      title: "t" + i,
+      at: "2026-06-10T10:00:00Z",
+    }));
+    assert.equal(activityFeed(log, 10).length, 10);
+    assert.equal(activityFeed(log, 0).length, 0);
+    assert.deepEqual(activityFeed(null), []);
+  });
+
+  it("groups entries by ISO day, newest first as logged", () => {
+    const log = [
+      { action: "add", title: "b", at: "2026-06-10T09:00:00Z" },
+      { action: "complete", title: "a", at: "2026-06-10T08:00:00Z" },
+      { action: "add", title: "old", at: "2026-06-09T23:00:00Z" },
+      { action: "delete", title: "ghost" },
+    ];
+    const groups = groupActivityByDay(log);
+    assert.deepEqual(
+      groups.map((group) => group.day),
+      ["2026-06-10", "2026-06-09", "unknown"],
+    );
+    assert.equal(groups[0].entries.length, 2);
+    assert.deepEqual(groupActivityByDay([]), []);
   });
 });

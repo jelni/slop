@@ -108,7 +108,12 @@ import { formatDuration, timeReport } from "./core/time.js";
 import { KEYS, loadJSON, makeBoardKey, saveJSON } from "./core/storage.js";
 import { parseTaskInput } from "./core/nlp.js";
 import { matchesFilter } from "./core/filters.js";
-import { formatActivity, recordActivity } from "./core/activity.js";
+import {
+  activityFeed,
+  formatActivity,
+  groupActivityByDay,
+  recordActivity,
+} from "./core/activity.js";
 import { CHANGELOG } from "./core/changelog.js";
 import { matchesQuery, textMatches } from "./core/search.js";
 import { dependentsOf, isBlocked } from "./core/dependencies.js";
@@ -4656,6 +4661,31 @@ function tagsDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function activityDialog() {
+  const feed = activityFeed(activity, 60);
+  openService(
+    "📜 Activity feed",
+    feed.length ? feed.length + " recent action(s)" : "Nothing logged yet",
+    "Your latest moves on this board, grouped by day.",
+  );
+  if (feed.length) {
+    const groups = groupActivityByDay(feed);
+    for (const group of groups) {
+      const heading = document.createElement("h3");
+      heading.textContent = group.day;
+      const listEl = document.createElement("ul");
+      listEl.className = "stats-list";
+      for (const entry of group.entries) {
+        const item = document.createElement("li");
+        item.textContent = formatActivity(entry);
+        listEl.append(item);
+      }
+      serviceContent.append(heading, listEl);
+    }
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
 function spawnRecurringTemplates() {
   const result = recurringDue(templates, localDay());
   if (!result.toSpawn.length) {
@@ -6183,6 +6213,7 @@ function paletteCommands() {
     { label: "⏱ Time report", run: timeReportDialog },
     { label: "✅ Habits", run: habitDialog },
     { label: "🏷 Tags overview", run: tagsDialog },
+    { label: "📜 Activity feed", run: activityDialog },
     { label: "🧍 Cycle card density", run: cycleDensity },
     {
       label:
