@@ -96,7 +96,12 @@ import {
   collectBackup,
   parseBackup,
 } from "./core/backup.js";
-import { nextActionable, renderGraph, topoOrder } from "./core/graph.js";
+import {
+  nextActionable,
+  renderGraph,
+  suggestBlockers,
+  topoOrder,
+} from "./core/graph.js";
 import { dropOnLane } from "./core/dnd.js";
 import { tagCounts, tagQuery, untaggedCount } from "./core/tags.js";
 import { QUICK_FILTERS } from "./core/quickfilters.js";
@@ -2656,6 +2661,19 @@ function addTask(title, source) {
     ...fields,
   };
   tasks.unshift(task);
+  if (source === input) {
+    const related = suggestBlockers(
+      parsed.title,
+      tasks.filter((other) => other.id !== task.id),
+    );
+    if (related.length) {
+      announce(
+        "Related open task: “" +
+          related[0].title +
+          "” — link it as a blocker in the editor (e).",
+      );
+    }
+  }
   if (Math.random() < 0.12 && commercials.length) {
     const ad = commercials[Math.floor(Math.random() * commercials.length)];
     setTimeout(

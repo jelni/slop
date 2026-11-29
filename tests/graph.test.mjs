@@ -1,10 +1,11 @@
-import test, { describe } from "node:test";
+import test, { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   dependencyGraph,
   nextActionable,
   findCycle,
   renderGraph,
+  suggestBlockers,
   topoOrder,
 } from "../js/core/graph.js";
 import {
@@ -160,5 +161,24 @@ describe("readingTimeMinutes", () => {
     assert.equal(readingTimeMinutes("word ".repeat(200)), 1);
     assert.equal(readingTimeMinutes("word ".repeat(201)), 2);
     assert.equal(readingTimeMinutes("word ".repeat(400), 100), 4);
+  });
+});
+
+describe("suggestBlockers", () => {
+  it("finds open tasks sharing long words, ranked by hits", () => {
+    const tasks = [
+      { id: "a", title: "Deploy the reef backend", done: false },
+      { id: "b", title: "Backend monitoring dashboard", done: false },
+      { id: "c", title: "Backend done thing", done: true },
+      { id: "d", title: "Buy milk", done: false },
+    ];
+    const hits = suggestBlockers("Backend rollout plan", tasks);
+    assert.deepEqual(
+      hits.map((t) => t.id),
+      ["a", "b"],
+    );
+    assert.deepEqual(suggestBlockers("zzz qqq", tasks), []);
+    assert.deepEqual(suggestBlockers("", tasks), []);
+    assert.deepEqual(suggestBlockers("anything", null), []);
   });
 });

@@ -91,6 +91,33 @@ export function topoOrder(tasks) {
   return order;
 }
 
+export function suggestBlockers(title, tasks, limit = 3) {
+  const words = new Set(
+    String(title || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((word) => word.length >= 5),
+  );
+  if (!words.size) {
+    return [];
+  }
+  return (tasks || [])
+    .filter((task) => !task.done)
+    .map((task) => {
+      const other = String(task.title)
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, " ")
+        .split(/\s+/);
+      const hits = other.filter((word) => words.has(word)).length;
+      return { task, hits };
+    })
+    .filter((entry) => entry.hits > 0)
+    .sort((a, b) => b.hits - a.hits)
+    .slice(0, limit)
+    .map((entry) => entry.task);
+}
+
 const PRIORITY_RANK = { high: 0, medium: 1, low: 2, none: 3 };
 
 export function nextActionable(tasks, today) {
