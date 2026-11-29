@@ -13,6 +13,8 @@ import {
   SORTERS,
   suggestBucket,
   taskOfTheDay,
+  parseTaskJson,
+  taskToJson,
 } from "./core/tasks.js";
 import { GROUP_MODES, STATUS_LANES, laneKeyFor } from "./core/groups.js";
 import { boardHealth, boardHealthBreakdown } from "./core/health.js";
@@ -7117,6 +7119,46 @@ function paletteCommands() {
         } catch {
           announce("Link: " + url);
         }
+      },
+    },
+    {
+      label: "📋 Copy focused task as JSON",
+      run: async () => {
+        const row = document.activeElement?.closest?.(".task");
+        const task = row && rowTasks.get(row);
+        if (!task) {
+          announce("Focus a task card first (j/k).");
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(taskToJson(task));
+          announce("Task JSON copied.");
+        } catch {
+          announce("Clipboard blocked.");
+        }
+      },
+    },
+    {
+      label: "📥 Import task from clipboard JSON",
+      run: async () => {
+        let text;
+        try {
+          text = await navigator.clipboard.readText();
+        } catch {
+          announce("Clipboard access denied.");
+          return;
+        }
+        const parsed = parseTaskJson(text, localDay());
+        if (!parsed) {
+          announce("Clipboard does not contain a task JSON.");
+          return;
+        }
+        tasks.unshift(parsed);
+        logActivity("add", parsed.title, parsed);
+        save();
+        render();
+        playCue("add");
+        announce("Imported “" + parsed.title + "”.");
       },
     },
     {

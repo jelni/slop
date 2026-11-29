@@ -75,6 +75,32 @@ export function clearSnoozes(tasks, today) {
   );
 }
 
+export function taskToJson(task) {
+  return JSON.stringify(task, null, 2);
+}
+
+export function parseTaskJson(text, today = localDay()) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (
+    !data ||
+    typeof data !== "object" ||
+    Array.isArray(data) ||
+    typeof data.title !== "string" ||
+    !data.title.trim()
+  ) {
+    return null;
+  }
+  return normalizeTask(
+    { ...data, id: taskId(), done: Boolean(data.done) },
+    today,
+  );
+}
+
 export function nextDue(task, today) {
   if (task.repeat === "monthly") {
     return monthPlus(task.due || today, 1);

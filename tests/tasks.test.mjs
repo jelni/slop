@@ -5,7 +5,9 @@ import {
   boostOverdue,
   clearSnoozes,
   nextDue,
+  taskToJson,
   normalizeTask,
+  parseTaskJson,
   partitionArchived,
   pinnedFirst,
   shuffled,
@@ -260,5 +262,34 @@ describe("taskOfTheDay salt", () => {
       taskOfTheDay(tasks, "2026-06-11"),
     );
     assert.equal(taskOfTheDay([], "2026-06-10"), null);
+  });
+});
+
+describe("task JSON round-trip", () => {
+  it("taskToJson/parseTaskJson round-trips a task with a fresh id", () => {
+    const original = {
+      id: "old-id",
+      title: "Ship it",
+      done: false,
+      due: "2026-06-12",
+      priority: "high",
+      tags: ["work"],
+      category: "Dev",
+    };
+    const parsed = parseTaskJson(taskToJson(original), "2026-06-10");
+    assert.ok(parsed);
+    assert.equal(parsed.title, "Ship it");
+    assert.equal(parsed.due, "2026-06-12");
+    assert.equal(parsed.priority, "high");
+    assert.deepEqual(parsed.tags, ["work"]);
+    assert.notEqual(parsed.id, "old-id");
+    assert.equal(parsed.done, false);
+  });
+  it("parseTaskJson rejects junk", () => {
+    assert.equal(parseTaskJson("not json"), null);
+    assert.equal(parseTaskJson("[1,2]"), null);
+    assert.equal(parseTaskJson('{"title": ""}'), null);
+    assert.equal(parseTaskJson('{"title": 42}'), null);
+    assert.equal(parseTaskJson("{}"), null);
   });
 });
