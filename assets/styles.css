@@ -3241,3 +3241,91 @@
         background: #68faff26;
         border-color: #68faff66;
       }
+      #quest-chip {
+        color: #ac83ff;
+        font-weight: 600;
+      }
+      body.focus-mode #sale {
+        display: none;
+      }
+      body.focus-mode #workspace > :not(.queue) {
+        display: none;
+      }
+      body.focus-mode .queue .board-hint,
+      body.focus-mode .queue .studio-desk,
+      body.focus-mode .queue .social-actions {
+        display: none;
+      }
+      .stats-list {
+        text-align: left;
+        padding-left: 18px;
+      }
+      @media print {
+        body * {
+          visibility: hidden;
+        }
+        .queue,
+        .queue * {
+          visibility: visible;
+        }
+        .queue {
+          position: absolute;
+          inset: 0;
+          overflow: visible;
+          background: #fff;
+          color: #000;
+        }
+        .queue .board-tools,
+        .queue .controls,
+        .queue .social-actions,
+        .queue form,
+        .queue #surprise-task {
+          display: none;
+        }
+      }
+      .tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .tags .tag {
+        background: #ffffff14;
+        border-radius: 999px;
+        padding: 0 8px;
+        font-size: 0.72rem;
+        color: #9fd8ff;
+      }
+      .subtasks {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin: 4px 0;
+      }
+      .subtasks label {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        font-size: 0.85rem;
+      }
+      #edit-tags,
+      #edit-subtasks {
+        width: 100%;
+        background: #102447;
+        color: white;
+        border: 1px solid #76abd0;
+        border-radius: 8px;
+        padding: 8px;
+      }
+      #pomodoro-chip {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        z-index: 60;
+        background: #102447;
+        color: #fff;
+        border: 1px solid #76abd0;
+        border-radius: 999px;
+        padding: 10px 16px;
+        cursor: pointer;
+        box-shadow: 0 6px 24px #0009;
+      }

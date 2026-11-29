@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   BADGES,
   parseInviteCode,
+  pickBadge,
   PITY,
   pityRemaining,
   rollPull,
@@ -10,46 +11,63 @@ import {
 
 describe("rollPull", () => {
   it("rolls Common below 60% without pity", () => {
-    const out = rollPull({ pity: 0, roll: 0.1, badgeIndex: 0 });
+    const out = rollPull({ pity: 0, roll: 0.1 });
     assert.equal(out.tierStart, 0);
-    assert.equal(out.badge.tier, "Common");
+    assert.equal(out.tier, "Common");
     assert.equal(out.pity, 1);
   });
   it("rolls Rare at 60-90% and resets pity", () => {
-    const out = rollPull({ pity: 3, roll: 0.7, badgeIndex: 1 });
+    const out = rollPull({ pity: 3, roll: 0.7 });
     assert.equal(out.tierStart, 2);
-    assert.equal(out.badge.tier, "Rare");
+    assert.equal(out.tier, "Rare");
     assert.equal(out.pity, 0);
   });
   it("rolls Legendary at 90%+ and resets pity", () => {
-    const out = rollPull({ pity: 3, roll: 0.95, badgeIndex: 1 });
+    const out = rollPull({ pity: 3, roll: 0.95 });
     assert.equal(out.tierStart, 4);
-    assert.equal(out.badge.name, "Executive Dolphin");
+    assert.equal(out.tier, "Legendary");
     assert.equal(out.pity, 0);
   });
   it("forces Rare at 10 pity regardless of roll", () => {
-    const out = rollPull({ pity: 9, roll: 0.01, badgeIndex: 0 });
-    assert.equal(out.tierStart, 2);
-    assert.equal(out.badge.tier, "Rare");
+    const out = rollPull({ pity: 9, roll: 0.01 });
+    assert.equal(out.tier, "Rare");
     assert.equal(out.pity, 0);
   });
   it("forces Legendary at 30 pity regardless of roll", () => {
-    const out = rollPull({ pity: 29, roll: 0.01, badgeIndex: 0 });
-    assert.equal(out.tierStart, 4);
-    assert.equal(out.badge.tier, "Legendary");
+    const out = rollPull({ pity: 29, roll: 0.01 });
+    assert.equal(out.tier, "Legendary");
     assert.equal(out.pity, 0);
   });
-  it("never returns Legendary before pity via bad luck", () => {
+  it("never escalates before pity on a low roll", () => {
     for (let pity = 0; pity < 9; pity++) {
-      const out = rollPull({ pity, roll: 0.01, badgeIndex: 0 });
-      assert.equal(out.tierStart, 0);
+      const out = rollPull({ pity, roll: 0.01 });
+      assert.equal(out.tier, "Common");
       assert.equal(out.pity, pity + 1);
     }
   });
-  it("has six badges, two per tier", () => {
-    const tiers = ["Common", "Rare", "Legendary"];
-    for (const tier of tiers) {
-      assert.equal(BADGES.filter((b) => b.tier === tier).length, 2);
+});
+
+describe("pickBadge", () => {
+  it("picks from the matching tier pool only", () => {
+    for (let i = 0; i < 50; i++) {
+      const badge = pickBadge(BADGES, "Legendary");
+      assert.equal(badge.tier, "Legendary");
+    }
+  });
+  it("is deterministic with an injected rng", () => {
+    const pool = BADGES.filter((b) => b.tier === "Common");
+    assert.equal(
+      pickBadge(BADGES, "Common", () => 0),
+      pool[0],
+    );
+    assert.equal(
+      pickBadge(BADGES, "Common", () => 0.999999),
+      pool.at(-1),
+    );
+  });
+  it("badge table has two or more per tier", () => {
+    for (const tier of ["Common", "Rare", "Legendary"]) {
+      assert.ok(BADGES.filter((b) => b.tier === tier).length >= 2);
     }
   });
 });

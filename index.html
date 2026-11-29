@@ -102,6 +102,7 @@
           <div class="streak-strip">
             <span id="daily-streak" role="status"></span>
             <span id="xp-chip" role="status"></span>
+            <span id="quest-chip" role="status"></span>
             <strong class="combo-meter">⚡ Typing combo ×0</strong>
           </div>
           <div
@@ -646,6 +647,15 @@
             <option value="weekly">Every week</option>
           </select></label
         >
+        <label
+          >Tags (comma separated)<input
+            type="text"
+            id="edit-tags"
+            placeholder="urgent, deep-work"
+        /></label>
+        <label
+          >Subtasks (one per line)<textarea id="edit-subtasks" rows="4"></textarea
+        ></label>
         <div class="controls">
           <button class="action">Save changes</button
           ><button class="secondary" type="button" id="edit-cancel">
@@ -1332,15 +1342,19 @@
         <small class="task-policy" hidden></small>
         <time hidden></time>
         <small class="priority" hidden></small>
+        <small class="tags" hidden></small>
+        <div class="subtasks" hidden></div>
         <select class="bucket"></select>
         <div class="card-controls">
           <button class="barcode" title="Price check">Price check</button>
           <button class="edit">Edit</button
+          ><button class="duplicate" title="Duplicate task">Duplicate</button
           ><button class="remove" title="Delete task">Delete</button>
         </div>
       </article>
     </template>
     <div id="announcer" class="visually-hidden" aria-live="polite"></div>
+    <button id="pomodoro-chip" hidden></button>
     <script type="module" src="./js/main.js"></script>
   </body>
 </html>

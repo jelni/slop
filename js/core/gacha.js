@@ -5,32 +5,42 @@ export const BADGES = [
   { name: "Moon Pearl", icon: "🦪", tier: "Rare" },
   { name: "Disco Leviathan", icon: "🐋", tier: "Legendary" },
   { name: "Executive Dolphin", icon: "🐬", tier: "Legendary" },
+  { name: "Cardboard Crab", icon: "🦀", tier: "Common" },
+  { name: "Snail Mailman", icon: "🐌", tier: "Common" },
+  { name: "Land Shark Accountant", icon: "🦈", tier: "Rare" },
+  { name: "Memo Magnet", icon: "🧲", tier: "Rare" },
+  { name: "Bathysphere Baron", icon: "🐋", tier: "Legendary" },
+  { name: "Unidentified Floating Office", icon: "🛸", tier: "Legendary" },
 ];
 
 export const PITY = { rare: 10, legendary: 30 };
 export const PREMIUM_OPENS = 3;
 
-export function rollPull({
-  pity = 0,
-  roll = Math.random(),
-  badgeIndex = Math.floor(Math.random() * 2),
-} = {}) {
+export const TIER_STARTS = { common: 0, rare: 2, legendary: 4 };
+export const TIER_NAMES = { 0: "Common", 2: "Rare", 4: "Legendary" };
+
+export function rollPull({ pity = 0, roll = Math.random } = {}) {
   const nextPity = pity + 1;
-  let tierStart = 0;
+  let tierStart = TIER_STARTS.common;
   if (nextPity >= PITY.legendary) {
-    tierStart = 4;
+    tierStart = TIER_STARTS.legendary;
   } else if (nextPity >= PITY.rare) {
-    tierStart = 2;
+    tierStart = TIER_STARTS.rare;
   } else if (roll >= 0.9) {
-    tierStart = 4;
+    tierStart = TIER_STARTS.legendary;
   } else if (roll >= 0.6) {
-    tierStart = 2;
+    tierStart = TIER_STARTS.rare;
   }
   return {
-    badge: BADGES[tierStart + badgeIndex],
     tierStart,
-    pity: tierStart >= 2 ? 0 : nextPity,
+    tier: TIER_NAMES[tierStart],
+    pity: tierStart >= TIER_STARTS.rare ? 0 : nextPity,
   };
+}
+
+export function pickBadge(badges, tier, rand = Math.random) {
+  const pool = badges.filter((badge) => badge.tier === tier);
+  return pool[Math.floor(rand() * pool.length)];
 }
 
 export function pityRemaining(pity, at = PITY.rare) {
