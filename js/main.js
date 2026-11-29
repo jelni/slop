@@ -2171,6 +2171,30 @@ function render() {
           new Date((task.createdDay || today) + "T12:00:00")) /
           86400000,
       );
+      age.style.cursor = "pointer";
+      age.title = "Click to set estimate";
+      age.onclick = () => {
+        const value = window.prompt(
+          "Estimated minutes for “" + task.title + "” (blank to clear):",
+          String(task.est || ""),
+        );
+        if (value === null) {
+          return;
+        }
+        const minutes = Number(value.trim());
+        if (value.trim() && (!Number.isFinite(minutes) || minutes < 1)) {
+          announce("Enter a positive number of minutes.");
+          return;
+        }
+        task.est = value.trim() ? Math.min(9999, Math.round(minutes)) : 0;
+        task.touchedDay = localDay();
+        logActivity("edit", task.title, task);
+        save();
+        render();
+        announce(
+          task.est ? "Estimate ~" + task.est + "m." : "Estimate cleared.",
+        );
+      };
       age.textContent =
         "day " +
         (days + 1) +
@@ -4591,6 +4615,17 @@ for (const filter of QUICK_FILTERS) {
   };
   quickChips.append(chip);
 }
+const clearChip = document.createElement("button");
+clearChip.type = "button";
+clearChip.className = "chip";
+clearChip.textContent = "✖ Clear";
+clearChip.setAttribute("aria-pressed", "false");
+clearChip.onclick = () => {
+  searchBox.value = "";
+  render();
+  announce("Filter cleared.");
+};
+quickChips.append(clearChip);
 list.before(quickChips);
 
 function updateBulkBar() {
