@@ -198,7 +198,7 @@ import { QUOTES, randomQuote } from "./core/quotes.js";
 import { SKILLS, skillBranches, unlockedSkills } from "./core/skills.js";
 import { staleTasks } from "./core/stale.js";
 import { GOALS, allGoalProgress } from "./core/goals.js";
-import { MOODS, moodTrend, recordMood } from "./core/mood.js";
+import { MOODS, moodCorrelation, moodTrend, recordMood } from "./core/mood.js";
 import { taskDetailModel } from "./core/detail.js";
 
 const DENSITIES = ["comfortable", "compact"];
@@ -6291,10 +6291,16 @@ function goalsDialog() {
 
 function moodDialog() {
   const trend = moodTrend(moodLog);
+  const correlation = moodCorrelation(moodLog, doneDays);
   openService(
     "🌡 Mood log",
     trend ? "7-day average: " + trend.toFixed(1) + "/4" : "No moods logged",
-    "How are you feeling today?",
+    "How are you feeling today?" +
+      (correlation === null
+        ? ""
+        : "\nMood vs shipped-day correlation: " +
+          (correlation >= 0 ? "+" : "") +
+          correlation.toFixed(2)),
   );
   const row = document.createElement("div");
   for (const mood of MOODS) {
