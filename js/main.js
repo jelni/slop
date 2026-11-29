@@ -6923,6 +6923,30 @@ function paletteCommands() {
       },
     },
     {
+      label: "📝 Append note to focused task…",
+      run: () => {
+        const row = document.activeElement?.closest?.(".task");
+        const task = row && rowTasks.get(row);
+        if (!task) {
+          announce("Focus a task card first (j/k).");
+          return;
+        }
+        const text = window.prompt(
+          "Append to notes of “" + task.title + "”:",
+          "",
+        );
+        if (!text || !text.trim()) {
+          return;
+        }
+        task.notes = ((task.notes || "") + "\n" + text.trim()).trim();
+        task.touchedDay = localDay();
+        logActivity("edit", task.title, task);
+        save();
+        render();
+        announce("Note appended to “" + task.title + "”.");
+      },
+    },
+    {
       label: "🗄 Archive a whole lane…",
       run: () => {
         const name = window.prompt(
