@@ -87,3 +87,32 @@ describe("highlightParts", () => {
     ]);
   });
 });
+
+describe("has: operators", () => {
+  const today = "2026-06-10";
+  const task = {
+    comments: [{ text: "hi" }],
+    notes: "note",
+    url: "https://x",
+    subtasks: [{ title: "s" }],
+    blocks: ["other"],
+    timerStarted: 123,
+    location: "kitchen",
+    tags: ["x"],
+  };
+  it("matches each has: field", () => {
+    for (const what of [
+      "comments",
+      "notes",
+      "url",
+      "subtasks",
+      "blocked",
+      "timer",
+      "location",
+    ]) {
+      assert.ok(matchesQuery(task, "has:" + what, today), what);
+    }
+    assert.ok(!matchesQuery(task, "has:assignee", today));
+    assert.ok(!matchesQuery({ tags: ["x"] }, "has:notes", today));
+  });
+});

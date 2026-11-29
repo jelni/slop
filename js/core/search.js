@@ -95,6 +95,31 @@ function matchPositive(task, term, today) {
   if (term === "untagged") {
     return !task.tags || task.tags.length === 0;
   }
+  if (term.startsWith("has:")) {
+    const what = term.slice(4).trim().toLowerCase();
+    if (what === "comments") {
+      return (task.comments || []).length > 0;
+    }
+    if (what === "notes") {
+      return Boolean(task.notes);
+    }
+    if (what === "url") {
+      return Boolean(task.url);
+    }
+    if (what === "subtasks") {
+      return (task.subtasks || []).length > 0;
+    }
+    if (what === "blocked") {
+      return (task.blocks || []).length > 0;
+    }
+    if (what === "timer") {
+      return Boolean(task.timerStarted) || (task.timeMs || 0) > 0;
+    }
+    if (what === "location") {
+      return Boolean(task.location);
+    }
+    return false;
+  }
   const haystack =
     task.title +
     " " +
