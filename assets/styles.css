@@ -3569,3 +3569,40 @@ html[data-split="on"] #task-detail {
 #bulk-count {
   margin-right: 0.4rem;
 }
+
+@media print {
+  dialog,
+  #bulk-bar,
+  #palette,
+  .broadcast,
+  .studio-extras,
+  .side,
+  .sponsor-strip,
+  .arcade-counter,
+  .social-panel,
+  .reef-feature,
+  .meter,
+  #arcade-machine {
+    display: none !important;
+  }
+  .task {
+    break-inside: avoid;
+    border: 1px solid #999 !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .queue .task input[type="checkbox"] {
+    accent-color: #000;
+    visibility: visible;
+  }
+  .queue .task .remove,
+  .queue .task .snooze,
+  .queue .task .timer,
+  .queue .task .edit,
+  .queue .task select {
+    display: none !important;
+  }
+  @page {
+    margin: 1.5cm;
+  }
+}

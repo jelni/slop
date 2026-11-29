@@ -87,6 +87,12 @@ import {
   bulkApply,
   toggleSelection,
 } from "./core/bulk.js";
+import {
+  applyBackup,
+  backupSummary,
+  collectBackup,
+  parseBackup,
+} from "./core/backup.js";
 import { KEYS, loadJSON, makeBoardKey, saveJSON } from "./core/storage.js";
 import { parseTaskInput } from "./core/nlp.js";
 import { matchesFilter } from "./core/filters.js";
@@ -2720,13 +2726,7 @@ const importFile = document.querySelector("#import-file");
 let paletteIndex = 0;
 
 function exportBackup() {
-  const data = {};
-  for (let index = 0; index < localStorage.length; index++) {
-    const key = localStorage.key(index);
-    if (key && key.startsWith("tasknebula.")) {
-      data[key] = localStorage.getItem(key);
-    }
-  }
+  const data = collectBackup(localStorage);
   const blob = new Blob([JSON.stringify(data, null, 2)], {
     type: "application/json",
   });
@@ -2748,24 +2748,23 @@ importFile.onchange = () => {
   const reader = new FileReader();
   reader.onload = () => {
     try {
-      const data = JSON.parse(reader.result);
-      if (
-        !data ||
-        typeof data !== "object" ||
-        !Object.keys(data).some((key) => key.startsWith("tasknebula."))
-      ) {
+      const parsed = parseBackup(String(reader.result));
+      if (!parsed.ok) {
         throw new Error();
       }
+      const summary = backupSummary(parsed.data);
       if (
-        !window.confirm("Replace all local TaskNebula data with this backup?")
+        !window.confirm(
+          "Replace all local TaskNebula data with this backup (" +
+            summary.keys +
+            " keys, " +
+            summary.tasks +
+            " tasks)?",
+        )
       ) {
         return;
       }
-      for (const [key, value] of Object.entries(data)) {
-        if (key.startsWith("tasknebula.")) {
-          localStorage.setItem(key, value);
-        }
-      }
+      applyBackup(localStorage, parsed.data);
       announce("Backup imported. Reloading.");
       location.reload();
     } catch {
@@ -6010,6 +6009,8 @@ function paletteCommands() {
     },
     { label: "💾 Export backup", run: exportBackup },
     { label: "📥 Import backup", run: () => importFile.click() },
+    { label: "🖨 Print board", run: () => window.print() },
+    { label: "📲 Install app", run: installApp },
     { label: "🗑 Reset all local data", run: resetBoard },
     { label: "📄 Export tasks as Markdown", run: exportMarkdown },
     { label: "📥 Import Markdown checklist", run: importMarkdown },
@@ -6108,6 +6109,23 @@ if (doNotPress) {
 }
 
 const konami = createKonamiMatcher();
+let deferredInstall = null;
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  deferredInstall = event;
+});
+
+function installApp() {
+  if (deferredInstall) {
+    deferredInstall.prompt();
+    deferredInstall = null;
+  } else {
+    announce(
+      "Use your browser's install menu to add TaskNebula to your home screen.",
+    );
+  }
+}
+
 document.addEventListener("keydown", (event) => {
   if (konami.push(event.key)) {
     launchConfetti(document.body);
