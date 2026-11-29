@@ -33,6 +33,12 @@ export function parseTaskInput(text, today = localDay()) {
     return " ";
   });
 
+  let est = 0;
+  title = title.replace(/~(\d+)\s*m\b/gi, (match, minutes) => {
+    est = Number(minutes);
+    return " ";
+  });
+
   let due = "";
   const explicit = /@(\d{4}-\d{2}-\d{2})\b/.exec(title);
   const keyword =
@@ -60,5 +66,5 @@ export function parseTaskInput(text, today = localDay()) {
     .replace(/[\s\-–—(:]+$/, "")
     .replace(/\s{2,}/g, " ")
     .trim();
-  return { title: title || text.trim(), due, tags, priority };
+  return { title: title || text.trim(), due, tags, priority, est };
 }

@@ -30,6 +30,10 @@ const ASSETS = [
   "./js/core/csv.js",
   "./js/core/history.js",
   "./js/core/privacy.js",
+  "./js/core/groups.js",
+  "./js/core/health.js",
+  "./js/core/schedule.js",
+  "./js/core/awards.js",
 ];
 
 self.addEventListener("install", (event) => {

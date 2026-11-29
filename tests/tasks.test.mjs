@@ -3,9 +3,12 @@ import { describe, it } from "node:test";
 import {
   BUCKETS,
   nextDue,
+  normalizeTask,
+  pinnedFirst,
   shuffled,
   SORTERS,
   suggestBucket,
+  taskOfTheDay,
 } from "../js/core/tasks.js";
 
 describe("suggestBucket", () => {
@@ -86,6 +89,49 @@ describe("shuffled", () => {
     assert.deepEqual(
       shuffled([1, 2, 3], () => 0),
       [2, 3, 1],
+    );
+  });
+});
+
+describe("normalizeTask", () => {
+  it("fills defaults for all fields", () => {
+    const task = normalizeTask({ title: "x" }, "2026-06-10");
+    assert.equal(task.createdDay, "2026-06-10");
+    assert.ok(task.id);
+    assert.equal(task.priority, "none");
+    assert.deepEqual(task.tags, []);
+    assert.equal(task.energy, "none");
+    assert.equal(task.est, 0);
+    assert.equal(task.pinned, false);
+    assert.equal(task.starred, false);
+  });
+});
+
+describe("pinnedFirst", () => {
+  it("sorts pinned before starred before the rest", () => {
+    const compare = pinnedFirst(() => 0);
+    const rows = [
+      { title: "plain" },
+      { title: "star", starred: true },
+      { title: "pin", pinned: true },
+    ];
+    assert.deepEqual(
+      [...rows].sort(compare).map((r) => r.title),
+      ["pin", "star", "plain"],
+    );
+  });
+});
+
+describe("taskOfTheDay", () => {
+  it("is deterministic and only picks pending tasks", () => {
+    const tasks = [{ title: "a", done: true }, { title: "b" }, { title: "c" }];
+    const first = taskOfTheDay(tasks, "2026-06-10");
+    const second = taskOfTheDay(tasks, "2026-06-10");
+    assert.equal(first, second);
+    assert.ok(["b", "c"].includes(first.title));
+    assert.equal(
+      taskOfTheDay([{ title: "a", done: true }], "2026-06-10"),
+      null,
     );
   });
 });

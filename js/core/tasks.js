@@ -1,4 +1,5 @@
-import { dayPlus } from "./dates.js";
+import { dayPlus, localDay } from "./dates.js";
+import { taskId } from "./id.js";
 
 export const BUCKETS = [
   {
@@ -51,6 +52,45 @@ export const SORTERS = {
 
 export function nextDue(task, today) {
   return dayPlus(task.due || today, task.repeat === "daily" ? 1 : 7);
+}
+
+export function normalizeTask(task, today = localDay()) {
+  task.createdDay ??= today;
+  task.id ??= taskId();
+  task.priority ??= "none";
+  task.repeat ??= "none";
+  task.tags ??= [];
+  task.subtasks ??= [];
+  task.comments ??= [];
+  task.energy ??= "none";
+  task.icon ??= "";
+  task.color ??= "";
+  task.url ??= "";
+  task.location ??= "";
+  task.notes ??= "";
+  task.est ??= 0;
+  task.pinned ??= false;
+  task.starred ??= false;
+  return task;
+}
+
+export function pinnedFirst(compare) {
+  return (a, b) =>
+    (a.pinned ? 0 : 1) - (b.pinned ? 0 : 1) ||
+    (a.starred ? 0 : 1) - (b.starred ? 0 : 1) ||
+    compare(a, b);
+}
+
+export function taskOfTheDay(tasks, today = localDay()) {
+  const pending = tasks.filter((task) => !task.done);
+  if (!pending.length) {
+    return null;
+  }
+  let seed = 0;
+  for (const char of today) {
+    seed = (seed * 31 + char.charCodeAt(0)) >>> 0;
+  }
+  return pending[seed % pending.length];
 }
 
 export function shuffled(items, rand = Math.random) {
