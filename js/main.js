@@ -55,6 +55,7 @@ import {
   tradeUpResult,
 } from "./core/gacha.js";
 import {
+  accentForHour,
   boardThemeId,
   deleteBoardTheme,
   loadBoardTheme,
@@ -717,6 +718,7 @@ let themeCfg = loadJSON(localStorage, themeCfgKey, {
   radius: 2,
   speed: 1,
   accentCustom: "",
+  autoByHour: false,
 });
 const boardThemesKey = "tasknebula.board-themes.v1";
 let boardThemes = loadJSON(localStorage, boardThemesKey, {});
@@ -724,7 +726,12 @@ function effectiveThemeCfg() {
   return { ...themeCfg, ...(loadBoardTheme(boardThemes, boardId) || {}) };
 }
 function applyThemeCfg() {
-  const vars = themeVars(effectiveThemeCfg());
+  const cfg = effectiveThemeCfg();
+  const vars = themeVars(
+    cfg.autoByHour
+      ? { ...cfg, accent: accentForHour(new Date().getHours()) }
+      : cfg,
+  );
   for (const [key, value] of Object.entries(vars)) {
     document.documentElement.style.setProperty(key, value);
   }
@@ -4933,7 +4940,7 @@ function showShortcuts() {
   openService(
     "⌨ Keyboard shortcuts",
     "Hands on deck",
-    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · f — focus timer · g — group mode · t — accent · m — sound · q — quick filters · x — complete focused · c — clear search · Esc — close dialogs",
+    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · f — focus timer · g — group mode · t — accent · m — sound · q — quick filters · h — horoscope · x — complete focused · c — clear search · Esc — close dialogs",
   );
   serviceButton("Back to the board", closeService, true);
 }
@@ -6365,6 +6372,19 @@ function paletteCommands() {
     { label: "⬜ Cycle corner radius", run: () => cycleTheme("radius") },
     { label: "⏩ Cycle animation speed", run: () => cycleTheme("speed") },
     { label: "🎨 Custom accent color…", run: customAccentCommand },
+    {
+      label: "🌗 Auto accent by time of day",
+      run: () => {
+        const active = effectiveThemeCfg();
+        persistTheme({ ...active, autoByHour: !active.autoByHour });
+        applyThemeCfg();
+        announce(
+          active.autoByHour
+            ? "Auto accent off — back to saved accent."
+            : "Auto accent on — accent follows the time of day.",
+        );
+      },
+    },
     { label: "🎨 Save theme for this board", run: saveBoardThemeCommand },
     { label: "🎨 Clear saved board theme", run: clearBoardThemeCommand },
     { label: "👁 Widget visibility", run: widgetDialog },
@@ -6595,6 +6615,9 @@ document.addEventListener("keydown", (event) => {
   } else if (event.key.toLowerCase() === "q") {
     event.preventDefault();
     quickFiltersDialog();
+  } else if (event.key.toLowerCase() === "h") {
+    event.preventDefault();
+    horoscopeDialog();
   } else if (event.key === "x") {
     const row = document.activeElement?.closest?.(".task");
     if (row && rowTasks.has(row)) {

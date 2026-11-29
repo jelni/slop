@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   ACCENTS,
+  accentForHour,
   RADII,
   SPEEDS,
   boardThemeId,
@@ -83,5 +84,20 @@ describe("widget flags", () => {
       assert.equal(isEnabled(off, widget.flag), false);
       assert.equal(isEnabled(toggleFlag(off, widget.flag), widget.flag), true);
     }
+  });
+});
+
+describe("accentForHour", () => {
+  it("maps the day to accent indexes", () => {
+    assert.equal(accentForHour(0), 3);
+    assert.equal(accentForHour(5), 3);
+    assert.equal(accentForHour(6), 0);
+    assert.equal(accentForHour(11), 0);
+    assert.equal(accentForHour(12), 2);
+    assert.equal(accentForHour(17), 2);
+    assert.equal(accentForHour(18), 1);
+    assert.equal(accentForHour(23), 1);
+    assert.equal(accentForHour(24), 3);
+    assert.equal(accentForHour(-1), 1);
   });
 });

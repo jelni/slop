@@ -51,6 +51,20 @@ export function themeVars({
   };
 }
 
+export function accentForHour(hour) {
+  const h = ((hour % 24) + 24) % 24;
+  if (h < 6) {
+    return 3; // night — violet
+  }
+  if (h < 12) {
+    return 0; // morning — cyan
+  }
+  if (h < 18) {
+    return 2; // afternoon — gold
+  }
+  return 1; // evening — pink
+}
+
 export function boardThemeId(boardId) {
   return boardId || "solo";
 }
