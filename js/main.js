@@ -4946,6 +4946,21 @@ function setFocusedDue(days) {
   );
 }
 
+function toggleFocusedFlag(field, icon) {
+  const row = document.activeElement?.closest?.(".task");
+  const task = row && rowTasks.get(row);
+  if (!task) {
+    announce("Focus a task card first (j/k).");
+    return;
+  }
+  task[field] = !task[field];
+  task.touchedDay = localDay();
+  logActivity("edit", task.title, task);
+  save();
+  render();
+  announce((task[field] ? icon + " on: “" : "off: “") + task.title + "”");
+}
+
 function nextActionableCommand() {
   const task = nextActionable(tasks, localDay());
   if (!task) {
@@ -6689,6 +6704,14 @@ function paletteCommands() {
     { label: "⬇ Move focused task down", run: () => moveFocusedTask(1) },
     { label: "📅 Focused task due today", run: () => setFocusedDue(0) },
     { label: "📅+1 Focused task due tomorrow", run: () => setFocusedDue(1) },
+    {
+      label: "📌 Toggle pin on focused task",
+      run: () => toggleFocusedFlag("pinned", "📌"),
+    },
+    {
+      label: "⭐ Toggle star on focused task",
+      run: () => toggleFocusedFlag("starred", "⭐"),
+    },
     {
       label: "🎟 Reroll task of the day",
       run: () => {
