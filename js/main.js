@@ -2008,7 +2008,7 @@ function render() {
   const mailDay = dateOffset(-30);
   const curtainDay = dateOffset(-60);
   const completed = tasks.filter((task) => task.done).length;
-  const taskOfDay = taskOfTheDay(tasks, today, totdState.salt);
+  const taskOfDay = currentTaskOfDay(tasks, today);
   updateDashboard(completed);
   document.querySelector(".count").textContent =
     completed + " / " + tasks.length + " complete";
@@ -6342,6 +6342,17 @@ if (totdState.day !== localDay()) {
   totdState = { day: localDay(), salt: 0 };
   saveJSON(localStorage, totdKey, totdState);
 }
+function currentTaskOfDay(list, today) {
+  if (totdState.taskId) {
+    const pinned = list.find(
+      (task) => task.id === totdState.taskId && !task.done,
+    );
+    if (pinned) {
+      return pinned;
+    }
+  }
+  return taskOfTheDay(list, today, totdState.salt);
+}
 const petKey = KEYS.petCare;
 let petCare =
   loadJSON(localStorage, petKey, null) || defaultPetCare(localDay());
@@ -6835,12 +6846,28 @@ function paletteCommands() {
       },
     },
     {
+      label: "🌟 Make focused task the task of the day",
+      run: () => {
+        const row = document.activeElement?.closest?.(".task");
+        const task = row && rowTasks.get(row);
+        if (!task) {
+          announce("Focus a task card first (j/k).");
+          return;
+        }
+        totdState.taskId = task.id;
+        saveJSON(localStorage, totdKey, totdState);
+        render();
+        announce("Task of the day: “" + task.title + "”");
+      },
+    },
+    {
       label: "🎟 Reroll task of the day",
       run: () => {
         totdState.salt++;
+        delete totdState.taskId;
         saveJSON(localStorage, totdKey, totdState);
         render();
-        const today = taskOfTheDay(tasks, localDay(), totdState.salt);
+        const today = currentTaskOfDay(tasks, localDay());
         announce("Task of the day: “" + (today ? today.title : "none") + "”");
       },
     },
