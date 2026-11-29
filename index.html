@@ -10661,7 +10661,8 @@ for (const name of statusLaneNames) {
   lanes.set(name, { cards, count, lane });
 }
 list.addEventListener("dragover", (event) => {
-  const lane = event.target.closest(".lane");
+  const lane =
+    event.target instanceof Element ? event.target.closest(".lane") : null;
   if (!lane || !event.dataTransfer.types.includes("text/task-id")) {
     return;
   }
@@ -10670,13 +10671,15 @@ list.addEventListener("dragover", (event) => {
   lane.classList.add("drop-target");
 });
 list.addEventListener("dragleave", (event) => {
-  const lane = event.target.closest(".lane");
+  const lane =
+    event.target instanceof Element ? event.target.closest(".lane") : null;
   if (lane && !lane.contains(event.relatedTarget)) {
     lane.classList.remove("drop-target");
   }
 });
 list.addEventListener("drop", (event) => {
-  const rowTarget = event.target.closest(".task");
+  const rowTarget =
+    event.target instanceof Element ? event.target.closest(".task") : null;
   if (rowTarget) {
     const id = event.dataTransfer.getData("text/task-id");
     const dragged = tasks.find((entry) => entry.id === id);
@@ -10692,7 +10695,8 @@ list.addEventListener("drop", (event) => {
       return;
     }
   }
-  const lane = event.target.closest(".lane");
+  const lane =
+    event.target instanceof Element ? event.target.closest(".lane") : null;
   if (!lane) {
     return;
   }
@@ -11874,7 +11878,10 @@ function render() {
       if (!event.ctrlKey && !event.metaKey && !event.shiftKey) {
         return;
       }
-      if (event.target.closest("button, input, select, a, textarea, label")) {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("button, input, select, a, textarea, label")
+      ) {
         return;
       }
       event.preventDefault();
@@ -12100,7 +12107,12 @@ if (!SpeechRecognitionCtor) {
       voiceButton.textContent = "🎤";
     };
     voiceButton.textContent = "🎙️";
-    recognition.start();
+    try {
+      recognition.start();
+    } catch {
+      voiceButton.textContent = "🎤";
+      announce("Voice input is blocked by browser settings.");
+    }
   };
 }
 if (groupSelect) {
@@ -17016,7 +17028,8 @@ document.addEventListener("pointermove", (event) => {
     clearGlow();
     return;
   }
-  const card = event.target.closest(".glow-surface");
+  const card =
+    event.target instanceof Element ? event.target.closest(".glow-surface") : null;
   if (activeCard !== card) {
     clearGlow();
     activeCard = card;
@@ -17088,7 +17101,10 @@ function configureEntrances() {
 configureEntrances();
 reducedMotion.addEventListener("change", configureEntrances);
 document.addEventListener("focusin", (event) => {
-  const card = event.target.closest(".awaiting-entrance");
+  const card =
+    event.target instanceof Element
+      ? event.target.closest(".awaiting-entrance")
+      : null;
   if (card) {
     entranceQueue.delete(card);
     entranceObserver.unobserve(card);
@@ -17109,7 +17125,8 @@ window.addEventListener(
       event.shiftKey ||
       !event.cancelable ||
       Math.abs(event.deltaX) >= Math.abs(event.deltaY) ||
-      event.target.closest("dialog, [popover], select, textarea, pre")
+      (event.target instanceof Element &&
+        event.target.closest("dialog, [popover], select, textarea, pre"))
     ) {
       return;
     }
