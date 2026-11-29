@@ -6733,6 +6733,25 @@ function paletteCommands() {
       run: () => toggleFocusedFlag("starred", "⭐"),
     },
     {
+      label: "🏷 Set category of focused task…",
+      run: () => {
+        const row = document.activeElement?.closest?.(".task");
+        const task = row && rowTasks.get(row);
+        if (!task) {
+          announce("Focus a task card first (j/k).");
+          return;
+        }
+        const name = window.prompt(
+          "Category (lane) for “" + task.title + "”:",
+          task.category || "",
+        );
+        if (!name || !name.trim()) {
+          return;
+        }
+        moveTask(task, name.trim());
+      },
+    },
+    {
       label: "🎟 Reroll task of the day",
       run: () => {
         totdState.salt++;
