@@ -94,7 +94,7 @@ import {
   collectBackup,
   parseBackup,
 } from "./core/backup.js";
-import { renderGraph, topoOrder } from "./core/graph.js";
+import { nextActionable, renderGraph, topoOrder } from "./core/graph.js";
 import { dropOnLane } from "./core/dnd.js";
 import { tagCounts, tagQuery, untaggedCount } from "./core/tags.js";
 import { QUICK_FILTERS } from "./core/quickfilters.js";
@@ -4800,6 +4800,17 @@ async function pasteFromClipboard() {
   }
 }
 
+function nextActionableCommand() {
+  const task = nextActionable(tasks, localDay());
+  if (!task) {
+    announce("Nothing actionable right now.");
+    return;
+  }
+  locateTask(task);
+  playCue("scanner");
+  announce("Next up: “" + task.title + "”");
+}
+
 function spawnRecurringTemplates() {
   const result = recurringDue(templates, localDay());
   if (!result.toSpawn.length) {
@@ -4940,7 +4951,7 @@ function showShortcuts() {
   openService(
     "⌨ Keyboard shortcuts",
     "Hands on deck",
-    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · f — focus timer · g — group mode · t — accent · m — sound · q — quick filters · h — horoscope · x — complete focused · c — clear search · Esc — close dialogs",
+    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · f — focus timer · g — group mode · t — accent · m — sound · q — quick filters · h — horoscope · a — next actionable · x — complete focused · c — clear search · Esc — close dialogs",
   );
   serviceButton("Back to the board", closeService, true);
 }
@@ -6358,6 +6369,7 @@ function paletteCommands() {
       },
     },
     { label: "📋 Meeting mode", run: meetingDialog },
+    { label: "🎯 Next actionable task", run: nextActionableCommand },
     { label: "🧍 Cycle card density", run: cycleDensity },
     {
       label:
@@ -6618,6 +6630,9 @@ document.addEventListener("keydown", (event) => {
   } else if (event.key.toLowerCase() === "h") {
     event.preventDefault();
     horoscopeDialog();
+  } else if (event.key.toLowerCase() === "a") {
+    event.preventDefault();
+    nextActionableCommand();
   } else if (event.key === "x") {
     const row = document.activeElement?.closest?.(".task");
     if (row && rowTasks.has(row)) {

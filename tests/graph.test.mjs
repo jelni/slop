@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   dependencyGraph,
+  nextActionable,
   findCycle,
   renderGraph,
   topoOrder,
@@ -113,4 +114,40 @@ test("timeReport sorts by time and totals", () => {
   assert.equal(report.rows[0].ms, 70_000);
   assert.equal(report.totalMs, 75_000);
   assert.equal(report.running, 1);
+});
+
+describe("nextActionable", () => {
+  const today = "2026-06-10";
+  it("skips done, snoozed and blocked tasks, picks earliest due then priority", () => {
+    const list = [
+      { id: "done", title: "Done", done: true },
+      { id: "snoozed", title: "Snoozed", snoozedUntil: "2026-06-11" },
+      { id: "blocked", title: "Blocked", blocks: ["later"] },
+      { id: "later", title: "Blocker", due: "2026-06-20", priority: "high" },
+      { id: "urgent", title: "Urgent", due: "2026-06-10", priority: "low" },
+      { id: "nodate", title: "No date", priority: "high" },
+    ];
+    assert.equal(nextActionable(list, today).id, "urgent");
+  });
+  it("falls back to priority when no dues", () => {
+    const list = [
+      { id: "a", title: "A", priority: "none" },
+      { id: "b", title: "B", priority: "high" },
+    ];
+    assert.equal(nextActionable(list, today).id, "b");
+  });
+  it("returns null when everything is blocked or done", () => {
+    assert.equal(
+      nextActionable(
+        [
+          { id: "x", blocks: ["y"] },
+          { id: "y", blocks: ["x"] },
+        ],
+        today,
+      ),
+      null,
+    );
+    assert.equal(nextActionable([], today), null);
+    assert.equal(nextActionable(null, today), null);
+  });
 });

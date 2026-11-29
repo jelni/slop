@@ -91,6 +91,26 @@ export function topoOrder(tasks) {
   return order;
 }
 
+const PRIORITY_RANK = { high: 0, medium: 1, low: 2, none: 3 };
+
+export function nextActionable(tasks, today) {
+  const open = (tasks || []).filter(
+    (task) => !task.done && !(task.snoozedUntil > today),
+  );
+  const graph = dependencyGraph(open);
+  const blocked = new Set(graph.edges.map((edge) => edge.to));
+  return (
+    open
+      .filter((task) => !blocked.has(task.id))
+      .sort(
+        (a, b) =>
+          (a.due || "9999-99-99").localeCompare(b.due || "9999-99-99") ||
+          (PRIORITY_RANK[a.priority || "none"] ?? 3) -
+            (PRIORITY_RANK[b.priority || "none"] ?? 3),
+      )[0] || null
+  );
+}
+
 export function renderGraph(tasks) {
   const graph = dependencyGraph(tasks);
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
