@@ -3506,6 +3506,7 @@
             <span id="daily-streak" role="status"></span>
             <span id="xp-chip" role="status"></span>
             <span id="quest-chip" role="status"></span>
+            <span id="coin-chip" role="status"></span>
             <span id="presence" role="status"></span>
             <strong class="combo-meter">⚡ Typing combo ×0</strong>
           </div>
@@ -5018,6 +5019,24 @@
         if (streak.day === localDay() || streak.day === localDay(yesterday)) {
           return streak.length;
         }
+        if (freezes > 0 && streak.day) {
+          const missed =
+            Math.round(
+              (new Date(localDay() + "T12:00:00") -
+                new Date(streak.day + "T12:00:00")) /
+                86400000,
+            ) - 1;
+          if (missed === 1) {
+            freezes--;
+            try {
+              localStorage.setItem(freezeKey, JSON.stringify(freezes));
+            } catch {
+              // Keep the in-memory count.
+            }
+            streak.day = localDay(yesterday);
+            return streak.length;
+          }
+        }
         return 0;
       }
 
@@ -5114,6 +5133,48 @@
         updateQuestChip();
       }
       updateQuestChip();
+
+      const coinKey = "tasknebula.coins.v1";
+      let coins = 0;
+      try {
+        coins = JSON.parse(localStorage.getItem(coinKey)) || 0;
+      } catch {
+        coins = 0;
+      }
+      function updateCoinChip() {
+        document.querySelector("#coin-chip").textContent = "🪙 " + coins;
+      }
+      function awardCoins(amount) {
+        coins += amount;
+        try {
+          localStorage.setItem(coinKey, JSON.stringify(coins));
+        } catch {
+          // Keep the in-memory balance.
+        }
+        updateCoinChip();
+      }
+      function spendCoins(amount) {
+        if (coins < amount) {
+          return false;
+        }
+        coins -= amount;
+        try {
+          localStorage.setItem(coinKey, JSON.stringify(coins));
+        } catch {
+          // Keep the in-memory balance.
+        }
+        updateCoinChip();
+        return true;
+      }
+      updateCoinChip();
+
+      const freezeKey = "tasknebula.freezes.v1";
+      let freezes = 0;
+      try {
+        freezes = JSON.parse(localStorage.getItem(freezeKey)) || 0;
+      } catch {
+        freezes = 0;
+      }
 
       const fontKey = "tasknebula.font-scale";
       const fontScales = [1, 1.12, 1.25];
@@ -6509,6 +6570,11 @@
                 ({ low: 2, medium: 5, high: 10 }[task.priority || "none"] ||
                   0);
               awardXp(xpGain);
+              awardCoins(
+                5 +
+                  ({ low: 1, medium: 2, high: 3 }[task.priority || "none"] ||
+                    0),
+              );
               announce("Shipped “" + task.title + "” · +" + xpGain + " XP");
               progressQuest();
               checkAchievements();
@@ -7446,6 +7512,9 @@
           delete task.warranty;
           gained +=
             10 + ({ low: 2, medium: 5, high: 10 }[task.priority || "none"] || 0);
+          awardCoins(
+            5 + ({ low: 1, medium: 2, high: 3 }[task.priority || "none"] || 0),
+          );
           progressQuest();
         }
         recordCompletionDay();
@@ -8207,6 +8276,181 @@
       };
       renderChat();
 
+      function shop() {
+        openService(
+          "🛒 TN-Mart",
+          "Spend coins",
+          "Balance: 🪙 " +
+            coins +
+            " · Streak freezes owned: " +
+            freezes,
+        );
+        serviceButton("🧊 Streak Freeze — 10 🪙", () => {
+          if (!spendCoins(10)) {
+            announce("Not enough coins — ship tasks to earn more.");
+            return;
+          }
+          freezes++;
+          try {
+            localStorage.setItem(freezeKey, JSON.stringify(freezes));
+          } catch {
+            // Keep the in-memory count.
+          }
+          announce("Streak Freeze acquired. One missed day is forgiven.");
+          shop();
+        });
+        serviceButton("🎟 5 bonus capsule tickets — 15 🪙", () =>
+          updateClub(() => {
+            if (!spendCoins(15)) {
+              announce("Not enough coins — ship tasks to earn more.");
+              return;
+            }
+            club.tickets += 5;
+            announce("+5 bonus capsule tickets.");
+            shop();
+          }),
+        );
+        serviceButton("Back to the board", closeService, true);
+      }
+
+      function luckyWheel() {
+        const roll = Math.random();
+        let reward;
+        if (roll < 0.1) {
+          awardXp(50);
+          reward = "+50 XP";
+        } else if (roll < 0.3) {
+          awardCoins(20);
+          reward = "+20 🪙";
+        } else if (roll < 0.6) {
+          awardCoins(5);
+          reward = "+5 🪙";
+        } else {
+          reward = "a barnacle. Nothing.";
+        }
+        openService(
+          "🎡 Lucky wheel",
+          "It spins…",
+          "Result: " + reward,
+        );
+        serviceButton("Back to the board", closeService, true);
+        announce("Lucky wheel: " + reward);
+      }
+
+      function tenPull() {
+        updateClub(() => {
+          const result = document.querySelector("#pull-result");
+          if ((club.tickets || 0) < 10) {
+            result.textContent = "A 10-pull costs 10 bonus tickets.";
+            return;
+          }
+          club.tickets -= 10;
+          const results = [];
+          for (let index = 0; index < 10; index++) {
+            club.pity = (club.pity || 0) + 1;
+            let tierStart = 0;
+            if (club.pity >= 30) {
+              tierStart = 4;
+            } else if (club.pity >= 10) {
+              tierStart = 2;
+            } else {
+              const roll = Math.random();
+              if (roll >= 0.9) {
+                tierStart = 4;
+              } else if (roll >= 0.6) {
+                tierStart = 2;
+              }
+            }
+            if (tierStart >= 2) {
+              club.pity = 0;
+            }
+            const tierName = { 0: "Common", 2: "Rare", 4: "Legendary" }[
+              tierStart
+            ];
+            const pool = badges.filter((badge) => badge.tier === tierName);
+            const badge = pool[Math.floor(Math.random() * pool.length)];
+            club.badges[badge.name] = (club.badges[badge.name] || 0) + 1;
+            if (club.badges[badge.name] > 1) {
+              club.shards = (club.shards || 0) + 1;
+            }
+            club.history ??= [];
+            club.history.unshift({
+              name: badge.name,
+              tier: badge.tier,
+              day: localDay(),
+            });
+            results.push(badge);
+          }
+          if (club.history.length > 30) {
+            club.history = club.history.slice(0, 30);
+          }
+          const counts = {};
+          for (const badge of results) {
+            counts[badge.tier] = (counts[badge.tier] || 0) + 1;
+          }
+          result.textContent =
+            "10-pull: " + results.map((badge) => badge.icon).join(" ");
+          openService(
+            "🎰 10-pull",
+            "Ten capsules, one gulp",
+            "Common ×" +
+              (counts.Common || 0) +
+              " · Rare ×" +
+              (counts.Rare || 0) +
+              " · Legendary ×" +
+              (counts.Legendary || 0) +
+              "\n\n" +
+              results.map((badge) => badge.icon + " " + badge.name).join(", "),
+          );
+          serviceButton("Back to the reef", closeService, true);
+        });
+      }
+
+      function rageQuit() {
+        resetCombo();
+        if (!achievements.includes("dramatic-exit")) {
+          achievements.push("dramatic-exit");
+          try {
+            localStorage.setItem(achieveKey, JSON.stringify(achievements));
+          } catch {
+            // Keep the in-memory list.
+          }
+          announce("Achievement unlocked: Dramatic Exit 🚪");
+        }
+        announce("Rage quit. The board remains.");
+      }
+
+      function habitsView() {
+        const habits = tasks.filter(
+          (task) => task.repeat && task.repeat !== "none",
+        );
+        openService(
+          "🔁 Habit reef",
+          "Recurring habits",
+          habits.length
+            ? "These repeat. Keep them wet."
+            : "No recurring tasks yet — set Repeat in a task's editor.",
+        );
+        if (habits.length) {
+          const list = document.createElement("ul");
+          list.className = "stats-list";
+          for (const task of habits) {
+            const item = document.createElement("li");
+            item.textContent =
+              task.title +
+              " — every " +
+              task.repeat +
+              (task.due ? " · next due " + task.due : "") +
+              (doneDays.includes(localDay())
+                ? " · shipped today ✓"
+                : " · not yet today");
+            list.append(item);
+          }
+          serviceContent.append(list);
+        }
+        serviceButton("Back to the board", closeService, true);
+      }
+
       function paletteCommands() {
         const clickTab = (name) => () =>
           tabs.querySelector("[data-filter=" + name + "]").click();
@@ -8249,6 +8493,11 @@
           { label: "🔬 Deep analytics", run: deepAnalytics },
           { label: "🖼 Export stat card (PNG)", run: statsCard },
           { label: "🎰 Capsule odds & history", run: capsuleIntel },
+          { label: "🎰 10-pull (10 tickets)", run: tenPull },
+          { label: "🛒 Shop (coins)", run: shop },
+          { label: "🎡 Lucky wheel", run: luckyWheel },
+          { label: "🔁 Habits", run: habitsView },
+          { label: "😤 Rage quit", run: rageQuit },
           { label: "🔊 Toggle sound", run: () => soundToggle.click() },
           { label: "🎤 Toggle Laser Karaoke theme", run: () => claim.click() },
           {
