@@ -7008,6 +7008,30 @@ function paletteCommands() {
     { label: "🧾 Template manager", run: templateManager },
     { label: "💡 Smart suggestions", run: smartSuggestions },
     { label: "☑ Bulk actions", run: bulkDialog },
+    {
+      label: "✅ Complete all visible tasks",
+      run: () => {
+        const query = searchBox.value.trim().toLowerCase();
+        const today = localDay();
+        const visible = tasks.filter(
+          (task) =>
+            !task.done &&
+            matchesFilter(filter, task, today) &&
+            matchesQuery(task, query, today),
+        );
+        if (!visible.length) {
+          announce("Nothing visible to complete.");
+          return;
+        }
+        if (
+          !window.confirm("Complete " + visible.length + " visible task(s)?")
+        ) {
+          return;
+        }
+        selectedIds = new Set(visible.map((task) => task.id));
+        applyBulk("complete");
+      },
+    },
     { label: "🕸 Dependency graph", run: graphDialog },
     { label: "⏱ Time report", run: timeReportDialog },
     { label: "✅ Habits", run: habitDialog },
