@@ -54,6 +54,7 @@ const ASSETS = [
   "./js/core/split.js",
   "./js/core/quotes.js",
   "./js/core/skills.js",
+  "./js/core/coop.js",
 ];
 
 self.addEventListener("install", (event) => {

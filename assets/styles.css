@@ -3466,6 +3466,16 @@ body.readonly .social-actions {
   font-weight: 600;
 }
 
+/* batch 12: co-op chat reactions, polls, stamps */
+#chat-log button {
+  margin: 2px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+}
+#chat-log small {
+  color: #ffd75c;
+}
+
 /* Density + font comfort modes */
 [data-density="compact"] .task {
   padding: 0.25rem 0.5rem;
@@ -3481,8 +3491,6 @@ body.readonly .social-actions {
     sans-serif;
   letter-spacing: 0.02em;
 }
-
-/* PIN lock overlay */
 #pin-lock {
   position: fixed;
   inset: 0;
