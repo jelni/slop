@@ -3641,3 +3641,7 @@ body.zen .queue #surprise-task,
 body.zen .queue .social-actions {
   display: none !important;
 }
+
+.task .location {
+  opacity: 0.75;
+}

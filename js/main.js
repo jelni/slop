@@ -2120,6 +2120,11 @@ function render() {
       assignee.hidden = false;
       assignee.textContent = "👤 " + task.assignee;
     }
+    if (task.location) {
+      const location = row.querySelector(".location");
+      location.hidden = false;
+      location.textContent = "📍 " + task.location;
+    }
     if (task.url) {
       const link = document.createElement("a");
       link.className = "task-link";
