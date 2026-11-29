@@ -56,6 +56,15 @@ import { createKonamiMatcher } from "./core/konami.js";
 import { importCsvRows, parseCsvLine } from "./core/csv.js";
 import { formatHistory, recordEdit } from "./core/history.js";
 import { storageReport, totalBytes } from "./core/privacy.js";
+import { milestoneHit, nextMilestone } from "./core/milestones.js";
+import { rankFor } from "./core/ranks.js";
+import { nextPetStage, petStage } from "./core/pet.js";
+import {
+  habitSuggestion,
+  mvpCategory,
+  recordCompletion,
+} from "./core/stats.js";
+import { autoPriority } from "./core/priority.js";
 
 const params = new URLSearchParams(location.search);
 let boardId = params.get("board") || "";
@@ -299,7 +308,10 @@ function currentStreak() {
 
 function displayStreak() {
   document.querySelector("#daily-streak").textContent =
-    "🔥 " + currentStreak() + "-day todo streak";
+    "🔥 " +
+    currentStreak() +
+    "-day todo streak " +
+    petStage(currentStreak()).emoji;
   const timer = document.querySelector("#streak-timer");
   if (timer) {
     timer.textContent =
@@ -344,6 +356,8 @@ const prestigeKey = KEYS.prestige;
 let prestige = loadJSON(localStorage, prestigeKey, 0);
 const historyKey = KEYS.history;
 let editHistory = loadJSON(localStorage, historyKey, []);
+const catKey = KEYS.catCompletions;
+let catLedger = loadJSON(localStorage, catKey, []);
 let xp = 0;
 try {
   xp = JSON.parse(localStorage.getItem(xpKey)) || 0;
@@ -357,7 +371,9 @@ function updateXpChip() {
     " · " +
     xp +
     " XP" +
-    (prestige > 0 ? " · ✨×" + prestige : "");
+    (prestige > 0 ? " · ✨×" + prestige : "") +
+    " · " +
+    rankFor(levelFor(xp)).title;
 }
 function awardXp(points) {
   xp += points;
@@ -1926,7 +1942,21 @@ function render() {
       if (task.done) {
         delete task.snoozedUntil;
         delete task.warranty;
+        const streakBefore = currentStreak();
         recordCompletionDay();
+        const hit = milestoneHit(streakBefore, currentStreak());
+        if (hit) {
+          awardCoins(hit.coins);
+          announce(
+            "🔥 " +
+              hit.days +
+              "-day streak milestone! +" +
+              hit.coins +
+              " coins",
+          );
+        }
+        catLedger = recordCompletion(catLedger, task.category || "untagged");
+        saveJSON(localStorage, catKey, catLedger);
         const freed = dependentsOf(task, tasks).filter(
           (dep) => !isBlocked(dep, tasks),
         );
@@ -2222,7 +2252,8 @@ function addTask(title, source) {
     category: suggestBucket(parsed.title),
     due: parsed.due,
     tags: parsed.tags,
-    priority: parsed.priority,
+    priority:
+      parsed.priority !== "none" ? parsed.priority : autoPriority(parsed.title),
     est: parsed.est || 0,
   };
   const task = {
@@ -2360,6 +2391,15 @@ const lastBackup = Number(loadJSON(localStorage, lastBackupKey, 0));
 if (!lastBackup || Date.now() - lastBackup > 86400000) {
   exportBackup();
   saveJSON(localStorage, lastBackupKey, Date.now());
+}
+
+const lastLoginKey = KEYS.lastLogin;
+const lastLogin = loadJSON(localStorage, lastLoginKey, "");
+const todayLogin = localDay();
+if (lastLogin !== todayLogin) {
+  saveJSON(localStorage, lastLoginKey, todayLogin);
+  awardCoins(10);
+  announce("☀️ Daily login bonus: +10 coins");
 }
 
 const palette = document.querySelector("#palette");
@@ -4121,6 +4161,66 @@ function privacyDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function mvpDialog() {
+  const mvp = mvpCategory(catLedger);
+  openService(
+    "🏆 Weekly MVP",
+    mvp ? mvp.category : "No completions yet",
+    mvp
+      ? mvp.count + " tasks shipped in that lane in the last 7 days."
+      : "Ship a task and the reef will pick a weekly MVP lane.",
+  );
+  serviceButton("Back to the board", closeService, true);
+}
+
+function suggestDialog() {
+  const suggestion = habitSuggestion(catLedger);
+  openService(
+    "💡 Habit suggestion",
+    suggestion
+      ? "On this weekday you usually work in: " + suggestion.category
+      : "Not enough history yet",
+    suggestion
+      ? suggestion.count + " past completions on this weekday."
+      : "Complete a few tasks across different days and the reef will learn your rhythm.",
+  );
+  if (suggestion) {
+    serviceButton(
+      "Add a task in " + suggestion.category,
+      () => {
+        input.value =
+          "#" +
+          suggestion.category.toLowerCase().replace(/[^a-z0-9]+/g, "-") +
+          " ";
+        input.focus();
+        closeService();
+      },
+      true,
+    );
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
+function petDialog() {
+  const streak = currentStreak();
+  const stage = petStage(streak);
+  const next = nextPetStage(streak);
+  openService(
+    "🐾 Reef pet",
+    stage.emoji + " " + stage.name,
+    next
+      ? "Next stage: " +
+          next.emoji +
+          " " +
+          next.name +
+          " at " +
+          next.minStreak +
+          " days."
+      : "Your pet has reached its final form.",
+  );
+  serviceButton("Back to the board", closeService, true);
+}
+
 function paletteCommands() {
   const clickTab = (name) => () =>
     tabs.querySelector("[data-filter=" + name + "]").click();
@@ -4146,6 +4246,9 @@ function paletteCommands() {
     { label: "🔀 Merge two tasks", run: mergeDialog },
     { label: "🗒 Task history", run: historyDialog },
     { label: "🔐 Privacy dashboard", run: privacyDialog },
+    { label: "🏆 Weekly MVP lane", run: mvpDialog },
+    { label: "💡 Habit suggestion", run: suggestDialog },
+    { label: "🐾 Reef pet", run: petDialog },
     {
       label: "🚩 Toggle ads",
       run: () => {
