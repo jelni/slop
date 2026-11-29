@@ -4888,6 +4888,27 @@ async function pasteFromClipboard() {
   }
 }
 
+function moveFocusedTask(delta) {
+  const row = document.activeElement?.closest?.(".task");
+  const task = row && rowTasks.get(row);
+  if (!task) {
+    announce("Focus a task card first (j/k).");
+    return;
+  }
+  const index = tasks.indexOf(task);
+  const target = index + delta;
+  if (index < 0 || target < 0 || target >= tasks.length) {
+    return;
+  }
+  tasks.splice(index, 1);
+  tasks.splice(target, 0, task);
+  save();
+  render();
+  locateTask(task);
+  playCue("move");
+  announce("Moved " + (delta < 0 ? "up" : "down") + ".");
+}
+
 function nextActionableCommand() {
   const task = nextActionable(tasks, localDay());
   if (!task) {
@@ -6596,6 +6617,8 @@ function paletteCommands() {
     },
     { label: "📋 Meeting mode", run: meetingDialog },
     { label: "🎯 Next actionable task", run: nextActionableCommand },
+    { label: "⬆ Move focused task up", run: () => moveFocusedTask(-1) },
+    { label: "⬇ Move focused task down", run: () => moveFocusedTask(1) },
     {
       label: "🎲 Jump to a random open task",
       run: () => {
