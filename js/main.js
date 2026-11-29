@@ -94,6 +94,7 @@ import {
   parseBackup,
 } from "./core/backup.js";
 import { renderGraph, topoOrder } from "./core/graph.js";
+import { dropOnLane } from "./core/dnd.js";
 import { formatDuration, timeReport } from "./core/time.js";
 import { KEYS, loadJSON, makeBoardKey, saveJSON } from "./core/storage.js";
 import { parseTaskInput } from "./core/nlp.js";
@@ -1309,6 +1310,7 @@ function ensureLane(name) {
     const cards = document.createElement("div");
     lane.append(heading, cards);
     list.append(lane);
+    lane.dataset.lane = name;
     lanes.set(name, { cards, count, lane });
     if (groupMode !== "category" && groupMode !== "status") {
       dynamicLaneNames.add(name);
@@ -1327,8 +1329,45 @@ for (const name of statusLaneNames) {
   lane.append(heading, cards);
   list.append(lane);
   heading.onclick = () => lane.classList.toggle("collapsed");
+  lane.dataset.lane = name;
   lanes.set(name, { cards, count, lane });
 }
+list.addEventListener("dragover", (event) => {
+  const lane = event.target.closest(".lane");
+  if (!lane || !event.dataTransfer.types.includes("text/task-id")) {
+    return;
+  }
+  event.preventDefault();
+  event.dataTransfer.dropEffect = "move";
+  lane.classList.add("drop-target");
+});
+list.addEventListener("dragleave", (event) => {
+  const lane = event.target.closest(".lane");
+  if (lane && !lane.contains(event.relatedTarget)) {
+    lane.classList.remove("drop-target");
+  }
+});
+list.addEventListener("drop", (event) => {
+  const lane = event.target.closest(".lane");
+  if (!lane) {
+    return;
+  }
+  event.preventDefault();
+  lane.classList.remove("drop-target");
+  const id = event.dataTransfer.getData("text/task-id");
+  const laneName = lane.dataset.lane;
+  const task = tasks.find((entry) => entry.id === id);
+  if (!task || !laneName) {
+    return;
+  }
+  const updated = dropOnLane(task, groupMode, laneName, localDay());
+  tasks = tasks.map((entry) => (entry.id === updated.id ? updated : entry));
+  logActivity("move", task.title, updated);
+  save();
+  render();
+  playCue("move");
+  announce("Moved “" + task.title + "” to " + laneName + ".");
+});
 document.querySelector("#edit-cancel").onclick = () => editor.close();
 document.querySelector("#edit-task").onsubmit = (event) => {
   event.preventDefault();
@@ -2355,6 +2394,13 @@ function render() {
       selectedIds = toggleSelection(selectedIds, task.id);
       render();
     });
+    row.draggable = true;
+    row.addEventListener("dragstart", (event) => {
+      event.dataTransfer.setData("text/task-id", task.id);
+      event.dataTransfer.effectAllowed = "move";
+      row.classList.add("dragging");
+    });
+    row.addEventListener("dragend", () => row.classList.remove("dragging"));
   }
 
   for (const [name, lane] of lanes) {

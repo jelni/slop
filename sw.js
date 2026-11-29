@@ -70,6 +70,7 @@ const ASSETS = [
   "./js/core/backup.js",
   "./js/core/graph.js",
   "./js/core/time.js",
+  "./js/core/dnd.js",
 ];
 
 self.addEventListener("install", (event) => {

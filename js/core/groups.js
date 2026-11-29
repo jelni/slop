@@ -38,7 +38,7 @@ export function eisenhowerQuadrant(task, today) {
 
 export const STATUS_LANES = ["On deck", "Snoozed", "Shipped"];
 
-const PRIORITY_LANES = {
+export const PRIORITY_LANES = {
   high: "🔥 High",
   medium: "🟡 Medium",
   low: "🟢 Low",
