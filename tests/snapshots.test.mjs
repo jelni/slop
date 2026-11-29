@@ -1,10 +1,11 @@
-import test from "node:test";
+import test, { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   SNAPSHOT_LIMIT,
   boardSnapshot,
   pushSnapshot,
   snapshotTrend,
+  weeklyDelta,
 } from "../js/core/stats.js";
 
 const TODAY = "2026-06-10";
@@ -55,5 +56,24 @@ test("snapshotTrend reports deltas between first and last", () => {
     days: 1,
     doneDelta: 0,
     openDelta: 0,
+  });
+});
+
+describe("weeklyDelta", () => {
+  it("compares last 7 days with the previous 7", () => {
+    const snaps = [];
+    for (let i = 0; i < 14; i++) {
+      snaps.push({
+        day: "2026-06-" + String(i + 1).padStart(2, "0"),
+        done: i,
+        open: 20 - i,
+      });
+    }
+    const delta = weeklyDelta(snaps);
+    // prev: days 1-7 done sum 0..6=21, curr: days 8-14 done sum 7..13=70
+    assert.equal(delta.doneDelta, 49);
+    assert.equal(delta.openDelta, -49);
+    assert.equal(weeklyDelta(snaps.slice(0, 7)), null);
+    assert.equal(weeklyDelta([]), null);
   });
 });

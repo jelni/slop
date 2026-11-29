@@ -34,6 +34,7 @@ import {
   pacePrediction,
   pushSnapshot,
   snapshotTrend,
+  weeklyDelta,
   weekdayHistogram,
 } from "./core/stats.js";
 import {
@@ -5320,6 +5321,7 @@ function searchHistoryDialog() {
 
 function snapshotsDialog() {
   const trend = snapshotTrend(snapshots);
+  const week = weeklyDelta(snapshots);
   openService(
     "📸 Board snapshots",
     snapshots.length
@@ -5331,7 +5333,16 @@ function snapshotsDialog() {
           (trend.openDelta >= 0 ? "+" : "") +
           trend.openDelta
       : "No snapshots yet",
-    "A snapshot is saved once per day when the board loads.",
+    "A snapshot is saved once per day when the board loads." +
+      (week
+        ? "\nWeek over week: done " +
+          (week.doneDelta >= 0 ? "+" : "") +
+          week.doneDelta +
+          ", open " +
+          (week.openDelta >= 0 ? "+" : "") +
+          week.openDelta +
+          "."
+        : ""),
   );
   if (snapshots.length) {
     const listEl = document.createElement("ul");

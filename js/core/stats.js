@@ -139,3 +139,17 @@ export function snapshotTrend(snapshots) {
     openDelta: last.open - first.open,
   };
 }
+
+export function weeklyDelta(snapshots) {
+  const list = (snapshots || []).slice(-14);
+  if (list.length < 8) {
+    return null;
+  }
+  const prev = list.slice(0, 7);
+  const curr = list.slice(7);
+  const sum = (arr, key) => arr.reduce((total, x) => total + (x[key] || 0), 0);
+  return {
+    doneDelta: sum(curr, "done") - sum(prev, "done"),
+    openDelta: sum(curr, "open") - sum(prev, "open"),
+  };
+}
