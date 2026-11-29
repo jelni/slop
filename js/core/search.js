@@ -134,3 +134,29 @@ export function matchesQuery(task, query, today) {
       return negate ? !result : result;
     });
 }
+
+export function highlightParts(text, query) {
+  const t = String(text || "");
+  const q = String(query || "")
+    .trim()
+    .toLowerCase();
+  if (!q || !t.toLowerCase().includes(q)) {
+    return [{ text: t, match: false }];
+  }
+  const parts = [];
+  const lower = t.toLowerCase();
+  let index = 0;
+  while (index < t.length) {
+    const found = lower.indexOf(q, index);
+    if (found === -1) {
+      parts.push({ text: t.slice(index), match: false });
+      break;
+    }
+    if (found > index) {
+      parts.push({ text: t.slice(index, found), match: false });
+    }
+    parts.push({ text: t.slice(found, found + q.length), match: true });
+    index = found + q.length;
+  }
+  return parts;
+}

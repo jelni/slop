@@ -131,7 +131,12 @@ import {
   recordActivity,
 } from "./core/activity.js";
 import { CHANGELOG } from "./core/changelog.js";
-import { matchesQuery, pushQueryHistory, textMatches } from "./core/search.js";
+import {
+  highlightParts,
+  matchesQuery,
+  pushQueryHistory,
+  textMatches,
+} from "./core/search.js";
 import { dependentsOf, isBlocked } from "./core/dependencies.js";
 import { buildWebhookPayload, validateWebhookUrl } from "./core/webhooks.js";
 import {
@@ -2307,10 +2312,20 @@ function render() {
       }
     };
     const titleSpan = row.querySelector("label span");
-    titleSpan.textContent =
+    const titleText =
       (task.icon ? task.icon + " " : "") +
       (task === taskOfDay ? "🌟 " : "") +
       task.title;
+    titleSpan.replaceChildren();
+    for (const part of highlightParts(titleText, query)) {
+      if (part.match) {
+        const mark = document.createElement("mark");
+        mark.textContent = part.text;
+        titleSpan.append(mark);
+      } else {
+        titleSpan.append(part.text);
+      }
+    }
     if (task === taskOfDay) {
       row.classList.add("totd");
       row.title = "Task of the day";

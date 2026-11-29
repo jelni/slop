@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   fuzzyMatch,
+  highlightParts,
   matchesQuery,
   pushQueryHistory,
   textMatches,
@@ -63,5 +64,26 @@ describe("pushQueryHistory", () => {
   it("ignores blank queries", () => {
     assert.deepEqual(pushQueryHistory(["a"], "   "), ["a"]);
     assert.deepEqual(pushQueryHistory(null, ""), []);
+  });
+});
+
+describe("highlightParts", () => {
+  it("wraps every case-insensitive occurrence", () => {
+    assert.deepEqual(highlightParts("Ship the ship", "ship"), [
+      { text: "Ship", match: true },
+      { text: " the ", match: false },
+      { text: "ship", match: true },
+    ]);
+    assert.deepEqual(highlightParts("nothing here", "ship"), [
+      { text: "nothing here", match: false },
+    ]);
+    assert.deepEqual(highlightParts("abc", ""), [
+      { text: "abc", match: false },
+    ]);
+    assert.deepEqual(highlightParts("", "x"), [{ text: "", match: false }]);
+    assert.deepEqual(highlightParts("aaaa", "aa"), [
+      { text: "aa", match: true },
+      { text: "aa", match: true },
+    ]);
   });
 });

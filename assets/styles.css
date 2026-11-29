@@ -3645,3 +3645,10 @@ body.zen .queue .social-actions {
 .task .location {
   opacity: 0.75;
 }
+
+.task mark {
+  background: var(--accent);
+  color: #04141a;
+  border-radius: 3px;
+  padding: 0 1px;
+}
