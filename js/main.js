@@ -7076,6 +7076,23 @@ function paletteCommands() {
       },
     },
     {
+      label: "📋 Copy focused task title",
+      run: async () => {
+        const row = document.activeElement?.closest?.(".task");
+        const task = row && rowTasks.get(row);
+        if (!task) {
+          announce("Focus a task card first (j/k).");
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(task.title);
+          announce("Copied “" + task.title + "”.");
+        } catch {
+          announce("Clipboard blocked.");
+        }
+      },
+    },
+    {
       label: "🗄 Archive a whole lane…",
       run: () => {
         const name = window.prompt(
