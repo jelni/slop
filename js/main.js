@@ -96,6 +96,7 @@ import {
 import { renderGraph, topoOrder } from "./core/graph.js";
 import { dropOnLane } from "./core/dnd.js";
 import { tagCounts, tagQuery, untaggedCount } from "./core/tags.js";
+import { QUICK_FILTERS } from "./core/quickfilters.js";
 import {
   addHabit,
   habitStats,
@@ -4686,6 +4687,28 @@ function activityDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function quickFiltersDialog() {
+  openService(
+    "⚡ Quick filters",
+    "Jump to a slice of the board",
+    "Sets the search box and re-renders the list. Clear the search to see everything.",
+  );
+  for (const filter of QUICK_FILTERS) {
+    serviceButton(filter.label, () => {
+      searchBox.value = filter.query;
+      closeService();
+      render();
+      announce("Filter: " + filter.label);
+    });
+  }
+  serviceButton("Clear filter", () => {
+    searchBox.value = "";
+    closeService();
+    render();
+  });
+  serviceButton("Back to the board", closeService, true);
+}
+
 function spawnRecurringTemplates() {
   const result = recurringDue(templates, localDay());
   if (!result.toSpawn.length) {
@@ -4826,7 +4849,7 @@ function showShortcuts() {
   openService(
     "⌨ Keyboard shortcuts",
     "Hands on deck",
-    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · f — focus timer · g — group mode · t — accent · m — sound · Esc — close dialogs",
+    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · f — focus timer · g — group mode · t — accent · m — sound · q — quick filters · Esc — close dialogs",
   );
   serviceButton("Back to the board", closeService, true);
 }
@@ -6214,6 +6237,7 @@ function paletteCommands() {
     { label: "✅ Habits", run: habitDialog },
     { label: "🏷 Tags overview", run: tagsDialog },
     { label: "📜 Activity feed", run: activityDialog },
+    { label: "⚡ Quick filters", run: quickFiltersDialog },
     { label: "🧍 Cycle card density", run: cycleDensity },
     {
       label:
@@ -6454,6 +6478,9 @@ document.addEventListener("keydown", (event) => {
   } else if (event.key.toLowerCase() === "m") {
     event.preventDefault();
     soundToggle.click();
+  } else if (event.key.toLowerCase() === "q") {
+    event.preventDefault();
+    quickFiltersDialog();
   } else if (["e", "d", "s"].includes(event.key)) {
     const row = document.activeElement?.closest?.(".task");
     const task = row && rowTasks.get(row);
