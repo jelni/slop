@@ -89,3 +89,14 @@ test("action metadata covers every bulk action", () => {
     assert.ok(BULK_VERBS[action.id], action.id);
   }
 });
+
+test("bulkApply category moves selected tasks to a lane", () => {
+  const result = bulkApply(tasks, new Set(["a", "b"]), "category", {
+    category: "Kitchen",
+    today: "2026-02-10",
+  });
+  assert.equal(result.tasks.find((t) => t.id === "a").category, "Kitchen");
+  assert.equal(result.tasks.find((t) => t.id === "b").category, "Kitchen");
+  assert.equal(result.tasks.find((t) => t.id === "c").category, undefined);
+  assert.equal(result.changed.length, 2);
+});

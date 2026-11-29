@@ -6,6 +6,7 @@ export const BULK_ACTIONS = [
   { id: "snooze", label: "😴 Snooze +1d" },
   { id: "tag", label: "🏷 Tag…" },
   { id: "priority", label: "⚑ Priority…" },
+  { id: "category", label: "📦 Category…" },
   { id: "delete", label: "🗑 Delete" },
 ];
 
@@ -15,6 +16,7 @@ export const BULK_VERBS = {
   snooze: "snoozed",
   tag: "tagged",
   priority: "reprioritized",
+  category: "recategorized",
   delete: "deleted",
 };
 
@@ -32,7 +34,7 @@ export function bulkApply(
   tasks,
   selected,
   action,
-  { tag = "", priority = "none", days = 1, today = null } = {},
+  { tag = "", priority = "none", days = 1, today = null, category = "" } = {},
 ) {
   const ids = new Set(selected);
   const changed = [];
@@ -63,6 +65,8 @@ export function bulkApply(
       }
       case "priority":
         return { ...task, priority };
+      case "category":
+        return { ...task, category: category || task.category };
       default:
         return task;
     }

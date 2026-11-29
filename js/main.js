@@ -4576,6 +4576,17 @@ function bulkAction(action) {
     applyBulk("tag", { tag: tag.trim() });
     return;
   }
+  if (action === "category") {
+    const name = window.prompt(
+      "Move " + selectedIds.size + " selected task(s) to category:",
+      "",
+    );
+    if (!name || !name.trim()) {
+      return;
+    }
+    applyBulk("category", { category: name.trim() });
+    return;
+  }
   if (action === "priority") {
     const priority = (
       window.prompt("Priority for selected (high/medium/low/none):", "none") ||
