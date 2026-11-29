@@ -3618,3 +3618,26 @@ html[data-split="on"] #task-detail {
   outline: 2px dashed var(--accent);
   outline-offset: 2px;
 }
+
+body.zen > header,
+body.zen aside,
+body.zen .side,
+body.zen .broadcast,
+body.zen .studio-spot,
+body.zen .arcade-counter,
+body.zen .social-panel,
+body.zen .reef-feature,
+body.zen .meter,
+body.zen #bulk-bar {
+  display: none !important;
+}
+body.zen #workspace {
+  display: block;
+}
+body.zen .queue .board-tools,
+body.zen .queue .controls,
+body.zen .queue form,
+body.zen .queue #surprise-task,
+body.zen .queue .social-actions {
+  display: none !important;
+}

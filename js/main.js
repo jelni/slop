@@ -97,6 +97,7 @@ import { renderGraph, topoOrder } from "./core/graph.js";
 import { dropOnLane } from "./core/dnd.js";
 import { tagCounts, tagQuery, untaggedCount } from "./core/tags.js";
 import { QUICK_FILTERS } from "./core/quickfilters.js";
+import { shuffleTasks } from "./core/shuffle.js";
 import {
   addHabit,
   habitStats,
@@ -489,6 +490,7 @@ function applyFlags() {
   if (chat && !isEnabled(flags, "widgetChat")) {
     chat.hidden = true;
   }
+  document.body.classList.toggle("zen", isEnabled(flags, "zen"));
 }
 function fireWebhook(event, task) {
   if (!webhookUrl || typeof fetch !== "function") {
@@ -6240,6 +6242,23 @@ function paletteCommands() {
     { label: "🏷 Tags overview", run: tagsDialog },
     { label: "📜 Activity feed", run: activityDialog },
     { label: "⚡ Quick filters", run: quickFiltersDialog },
+    {
+      label: "🧘 Toggle zen mode",
+      run: () => {
+        flags = toggleFlag(flags, "zen");
+        saveFlags();
+      },
+    },
+    {
+      label: "🔀 Shuffle board order",
+      run: () => {
+        tasks = shuffleTasks(tasks, Date.now());
+        save();
+        render();
+        playCue("move");
+        announce("Board shuffled.");
+      },
+    },
     { label: "🧍 Cycle card density", run: cycleDensity },
     {
       label:

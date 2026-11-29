@@ -8,6 +8,7 @@ export const DEFAULT_FLAGS = {
   widgetLeague: true,
   widgetCapsule: true,
   widgetChat: true,
+  zen: false,
 };
 
 export const WIDGET_FLAGS = [
