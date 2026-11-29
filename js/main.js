@@ -2228,10 +2228,31 @@ function render() {
       assigneeChip.hidden = false;
       assigneeChip.textContent = "👤 " + task.assignee;
     }
+    const locationChip = row.querySelector(".location");
+    locationChip.style.cursor = "pointer";
+    locationChip.title = "Click to set location";
+    locationChip.onclick = () => {
+      const value = window.prompt(
+        "Location for “" + task.title + "” (blank to clear):",
+        task.location || "",
+      );
+      if (value === null) {
+        return;
+      }
+      task.location = value.trim();
+      task.touchedDay = localDay();
+      logActivity("edit", task.title, task);
+      save();
+      render();
+      announce(
+        task.location
+          ? "Location: " + task.location + "."
+          : "Location cleared.",
+      );
+    };
     if (task.location) {
-      const location = row.querySelector(".location");
-      location.hidden = false;
-      location.textContent = "📍 " + task.location;
+      locationChip.hidden = false;
+      locationChip.textContent = "📍 " + task.location;
     }
     if (task.url) {
       const link = document.createElement("a");
