@@ -39,6 +39,9 @@ const ASSETS = [
   "./js/core/pet.js",
   "./js/core/stats.js",
   "./js/core/priority.js",
+  "./js/core/theme.js",
+  "./js/core/keys.js",
+  "./js/core/scores.js",
 ];
 
 self.addEventListener("install", (event) => {

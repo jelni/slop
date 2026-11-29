@@ -2,11 +2,16 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   BADGES,
+  dismantleResult,
   parseInviteCode,
   pickBadge,
+  pickBadgeWishlist,
   PITY,
   pityRemaining,
   rollPull,
+  setBonuses,
+  simulatePulls,
+  tradeUpResult,
 } from "../js/core/gacha.js";
 
 describe("rollPull", () => {
@@ -100,5 +105,53 @@ describe("parseInviteCode", () => {
     assert.equal(parseInviteCode("TN-123"), null);
     assert.equal(parseInviteCode("TN-" + "G".repeat(12)), null);
     assert.equal(parseInviteCode(""), null);
+  });
+});
+
+describe("wishlist / trade-up / dismantle / set bonuses / simulator", () => {
+  const badges = BADGES;
+  const owned = { "Bubble Intern": 2, "Shrimp Operator": 1, "Laser Jelly": 1 };
+  it("wishlist boosts weight of wished badges", () => {
+    const counts = { "Moon Pearl": 0, "Laser Jelly": 0 };
+    for (let i = 0; i < 200; i++) {
+      const badge = pickBadgeWishlist(badges, "Rare", Math.random, [
+        "Moon Pearl",
+      ]);
+      counts[badge.name]++;
+    }
+    assert.ok(counts["Moon Pearl"] > counts["Laser Jelly"]);
+  });
+  it("tradeUp consumes 3 same-tier and grants a higher tier", () => {
+    const result = tradeUpResult(
+      badges,
+      { "Bubble Intern": 1, "Shrimp Operator": 1, "Cardboard Crab": 1 },
+      "Common",
+      () => 0,
+    );
+    assert.ok(result);
+    assert.equal(result.consumed.length, 3);
+    assert.equal(result.granted.tier, "Rare");
+    assert.equal(tradeUpResult(badges, { "Bubble Intern": 1 }, "Common"), null);
+  });
+  it("dismantle converts an owned badge to shards", () => {
+    assert.deepEqual(dismantleResult(owned, "Laser Jelly"), {
+      name: "Laser Jelly",
+      shards: 2,
+    });
+    assert.equal(dismantleResult(owned, "Executive Dolphin"), null);
+  });
+  it("setBonuses reports full sets", () => {
+    const all = Object.fromEntries(badges.map((b) => [b.name, 1]));
+    const bonuses = setBonuses(badges, all);
+    assert.equal(bonuses.common, true);
+    assert.equal(setBonuses(badges, owned).common, false);
+  });
+  it("simulatePulls respects pity (legendary within 30)", () => {
+    const counts = simulatePulls(badges, 100, Math.random);
+    assert.ok(
+      counts.Legendary >= 3,
+      `expected >=3 legendaries in 100, got ${counts.Legendary}`,
+    );
+    assert.equal(counts.Common + counts.Rare + counts.Legendary, 100);
   });
 });

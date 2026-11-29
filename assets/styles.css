@@ -3495,3 +3495,20 @@
   color: #ffd75c;
   font-size: 0.8rem;
 }
+
+/* batch 10: theme controls */
+:root {
+  --accent: #68faff;
+  --radius: 12px;
+}
+button.action {
+  box-shadow: 0 0 10px var(--accent);
+}
+.panel,
+.task,
+dialog,
+input,
+select,
+button {
+  border-radius: var(--radius);
+}
