@@ -2884,6 +2884,8 @@ const paletteInput = document.querySelector("#palette-input");
 const paletteList = document.querySelector("#palette-list");
 const importFile = document.querySelector("#import-file");
 let paletteIndex = 0;
+const commandHistoryKey = "tasknebula.command-history.v1";
+let commandHistory = loadJSON(localStorage, commandHistoryKey, []);
 
 function exportBackup() {
   const data = collectBackup(localStorage);
@@ -6935,9 +6937,14 @@ function paletteCommands() {
 
 function filteredPaletteCommands() {
   const query = paletteInput.value.trim().toLowerCase();
-  return paletteCommands().filter((command) =>
-    command.label.toLowerCase().includes(query),
-  );
+  const all = paletteCommands();
+  if (!query) {
+    const recent = commandHistory
+      .map((label) => all.find((command) => command.label === label))
+      .filter(Boolean);
+    return [...recent, ...all.filter((command) => !recent.includes(command))];
+  }
+  return all.filter((command) => command.label.toLowerCase().includes(query));
 }
 
 function renderPalette() {
@@ -6962,6 +6969,11 @@ function renderPalette() {
 }
 
 function runPaletteCommand(command) {
+  commandHistory = [
+    command.label,
+    ...commandHistory.filter((label) => label !== command.label),
+  ].slice(0, 8);
+  saveJSON(localStorage, commandHistoryKey, commandHistory);
   palette.close();
   command.run();
 }
