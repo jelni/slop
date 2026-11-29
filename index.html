@@ -3352,6 +3352,32 @@
         font-size: 0.78rem;
         font-weight: 600;
       }
+      .calendar-grid {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 4px;
+        max-width: 340px;
+      }
+      .calendar-grid i {
+        aspect-ratio: 1;
+      }
+      .calendar-grid button {
+        aspect-ratio: 1;
+        border-radius: 8px;
+        border: 1px solid #ffffff2e;
+        background: #ffffff10;
+        color: inherit;
+        cursor: pointer;
+      }
+      .calendar-grid button.has-due {
+        background: #68faff33;
+        border-color: #68faff;
+        font-weight: 700;
+      }
+      .calendar-grid button:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
     </style>
   </head>
   <body>
@@ -3444,6 +3470,7 @@
             <span id="daily-streak" role="status"></span>
             <span id="xp-chip" role="status"></span>
             <span id="quest-chip" role="status"></span>
+            <span id="presence" role="status"></span>
             <strong class="combo-meter">⚡ Typing combo ×0</strong>
           </div>
           <div
@@ -3542,6 +3569,7 @@
             </button>
             <button class="secondary" data-puzzle="memory">Memory</button>
             <button class="secondary" data-puzzle="lights">Lights Out</button>
+            <button class="secondary" data-puzzle="reaction">Reaction time</button>
           </div>
         </section>
         <aside class="studio-spot sponsor-strip" data-spot="2"></aside>
@@ -4723,6 +4751,7 @@
       const tabs = document.querySelector(".tabs");
       let filter = "all";
       let sortMode = "manual";
+      let groupMode = "category";
       let tasks = [
         { title: "Circle back on the vibes", done: false },
         { title: "Disrupt the grocery list", done: false },
@@ -5587,7 +5616,7 @@
         const cards = document.createElement("div");
         lane.append(heading, cards);
         list.append(lane);
-        lanes.set(bucket.name, { cards, count });
+        lanes.set(bucket.name, { cards, count, lane });
         lane.ondragover = (event) => {
           if (draggedTask) {
             event.preventDefault();
@@ -5608,6 +5637,19 @@
             draggedTask = null;
           }
         };
+      }
+      const statusLaneNames = ["On deck", "Snoozed", "Shipped"];
+      for (const name of statusLaneNames) {
+        const lane = document.createElement("div");
+        lane.className = "lane";
+        lane.hidden = true;
+        const heading = document.createElement("h3");
+        const count = document.createElement("small");
+        heading.append(name + " ", count);
+        const cards = document.createElement("div");
+        lane.append(heading, cards);
+        list.append(lane);
+        lanes.set(name, { cards, count, lane });
       }
       document.querySelector("#edit-cancel").onclick = () => editor.close();
       document.querySelector("#edit-task").onsubmit = (event) => {
@@ -6497,9 +6539,24 @@
             saveReturns();
             hotline(entry);
           };
-          lanes.get(task.category).cards.append(row);
+          const laneKey =
+            groupMode === "status"
+              ? task.done
+                ? "Shipped"
+                : task.snoozedUntil > today
+                  ? "Snoozed"
+                  : "On deck"
+              : task.category;
+          lanes.get(laneKey).cards.append(row);
           taskRows.set(task, row);
           rowTasks.set(row, task);
+        }
+
+        for (const [name, lane] of lanes) {
+          lane.lane.hidden =
+            groupMode === "status"
+              ? !statusLaneNames.includes(name)
+              : statusLaneNames.includes(name);
         }
 
         const priorityRank = { high: 3, medium: 2, low: 1, none: 0 };
@@ -7621,6 +7678,171 @@
         serviceButton("Back to the board", closeService, true);
       }
 
+      function startReaction() {
+        beginBoard(
+          1,
+          "Wait for the pad to glow green, then click it as fast as you can.",
+        );
+        const pad = document.createElement("button");
+        pad.className = "action";
+        pad.style.cssText = "width:100%;min-height:140px;font-size:1.2rem;";
+        pad.textContent = "Click to arm…";
+        board.append(pad);
+        let phase = "idle";
+        let armedAt = 0;
+        let timeout = null;
+        pad.onclick = () => {
+          if (finished) {
+            return;
+          }
+          if (phase === "idle") {
+            phase = "waiting";
+            pad.textContent = "Wait for it…";
+            pad.style.background = "#7a2c3a";
+            timeout = setTimeout(() => {
+              phase = "go";
+              armedAt = performance.now();
+              pad.textContent = "CLICK!";
+              pad.style.background = "#1d7a4f";
+            }, 1000 + Math.random() * 3000);
+          } else if (phase === "waiting") {
+            clearTimeout(timeout);
+            phase = "idle";
+            pad.style.background = "";
+            pad.textContent = "Too soon! Click to retry.";
+            status.textContent = "False start. The dolphin saw that.";
+          } else if (phase === "go") {
+            const ms = Math.round(performance.now() - armedAt);
+            phase = "idle";
+            pad.style.background = "";
+            pad.textContent = ms + " ms — click to go again.";
+            score.textContent = ms + " ms";
+            status.textContent =
+              ms < 250
+                ? "Dolphin reflexes!"
+                : ms < 400
+                  ? "Solid."
+                  : "The reef is judging you.";
+            awardXp(ms < 250 ? 20 : ms < 400 ? 10 : 5);
+          }
+        };
+      }
+
+      function calendarView() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = now.getMonth();
+        const first = new Date(year, month, 1);
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const byDay = new Map();
+        for (const task of tasks) {
+          if (!task.due) {
+            continue;
+          }
+          if (!byDay.has(task.due)) {
+            byDay.set(task.due, []);
+          }
+          byDay.get(task.due).push(task);
+        }
+        openService(
+          "🗓 Programming grid",
+          now.toLocaleDateString(undefined, { month: "long", year: "numeric" }),
+          "Days with due tasks are highlighted. Click one to search it.",
+        );
+        const grid = document.createElement("div");
+        grid.className = "calendar-grid";
+        for (let index = 0; index < first.getDay(); index++) {
+          grid.append(document.createElement("i"));
+        }
+        for (let day = 1; day <= daysInMonth; day++) {
+          const key = localDay(new Date(year, month, day));
+          const cell = document.createElement("button");
+          cell.type = "button";
+          cell.textContent = day;
+          const due = byDay.get(key) || [];
+          if (due.length) {
+            cell.classList.add("has-due");
+            cell.title = due.map((task) => task.title).join("\n");
+            cell.onclick = () => {
+              closeService();
+              searchBox.value = "due:" + key;
+              render();
+            };
+          } else {
+            cell.disabled = true;
+          }
+          grid.append(cell);
+        }
+        serviceContent.append(grid);
+        serviceButton("Back to the board", closeService, true);
+      }
+
+      async function shareBoard() {
+        const url = location.href.split("#")[0] + "#workspace";
+        const pending = tasks.filter((task) => !task.done).length;
+        const text =
+          pending + " tasks on deck · " + currentStreak() + "-day streak";
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: "TaskNebula AI", text, url });
+            return;
+          } catch {
+            // Fall through to clipboard.
+          }
+        }
+        try {
+          await navigator.clipboard.writeText(url);
+          announce("Board link copied.");
+        } catch {
+          announce("Copy the address-bar link to share the board.");
+        }
+      }
+
+      const presenceEl = document.querySelector("#presence");
+      const myPresenceId = taskId();
+      const peers = new Map();
+      let presenceChannel = null;
+      try {
+        presenceChannel = new BroadcastChannel("tasknebula-presence");
+        presenceChannel.onmessage = (event) => {
+          if (event.data && event.data.id) {
+            peers.set(event.data.id, Date.now());
+          }
+        };
+      } catch {
+        presenceChannel = null;
+      }
+      function presenceTick() {
+        const now = Date.now();
+        for (const [id, at] of peers) {
+          if (now - at > 15000) {
+            peers.delete(id);
+          }
+        }
+        if (presenceChannel) {
+          try {
+            presenceChannel.postMessage({ id: myPresenceId, at: now });
+          } catch {
+            // Presence is best-effort.
+          }
+        }
+        presenceEl.textContent = peers.size
+          ? "👀 " + (peers.size + 1) + " watching"
+          : "";
+      }
+      setInterval(presenceTick, 5000);
+      presenceTick();
+
+      function toggleGroupMode() {
+        groupMode = groupMode === "category" ? "status" : "category";
+        render();
+        announce(
+          groupMode === "status"
+            ? "Grouped by status: On deck / Snoozed / Shipped."
+            : "Grouped by department.",
+        );
+      }
+
       function paletteCommands() {
         const clickTab = (name) => () =>
           tabs.querySelector("[data-filter=" + name + "]").click();
@@ -7652,6 +7874,12 @@
           { label: "📄 Export tasks as CSV", run: exportCsv },
           { label: "🗓 Export due tasks as iCal", run: exportIcal },
           { label: "📥 Import CSV tasks", run: importCsv },
+          {
+            label: "🗂 Toggle group-by-status",
+            run: toggleGroupMode,
+          },
+          { label: "🗓 Calendar", run: calendarView },
+          { label: "📤 Share board", run: shareBoard },
           { label: "🔊 Toggle sound", run: () => soundToggle.click() },
           { label: "🎤 Toggle Laser Karaoke theme", run: () => claim.click() },
           {
@@ -9244,6 +9472,7 @@
           noughts: startNoughts,
           memory: startMemory,
           lights: startLights,
+          reaction: startReaction,
         };
         function showPuzzleMode(active) {
           puzzleControls.hidden = !active;
