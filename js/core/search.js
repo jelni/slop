@@ -92,6 +92,9 @@ function matchPositive(task, term, today) {
   if (term === "starred") {
     return Boolean(task.starred);
   }
+  if (term === "untagged") {
+    return !task.tags || task.tags.length === 0;
+  }
   const haystack =
     task.title +
     " " +

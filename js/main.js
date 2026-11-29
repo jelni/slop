@@ -95,6 +95,7 @@ import {
 } from "./core/backup.js";
 import { renderGraph, topoOrder } from "./core/graph.js";
 import { dropOnLane } from "./core/dnd.js";
+import { tagCounts, tagQuery, untaggedCount } from "./core/tags.js";
 import {
   addHabit,
   habitStats,
@@ -4622,6 +4623,39 @@ function habitDialog() {
   serviceButton("Back to the board", closeService);
 }
 
+function tagsDialog() {
+  const counts = tagCounts(tasks);
+  openService(
+    "🏷 Tags overview",
+    counts.length
+      ? counts.length + " tags · " + untaggedCount(tasks) + " untagged"
+      : "No tags yet",
+    "Add #tags when creating tasks, then tap one here to filter the board.",
+  );
+  for (const entry of counts) {
+    serviceButton("#" + entry.tag + " (" + entry.count + ")", () => {
+      searchBox.value = tagQuery(entry.tag);
+      closeService();
+      render();
+      announce("Filtered by #" + entry.tag);
+    });
+  }
+  if (untaggedCount(tasks)) {
+    serviceButton("Untagged (" + untaggedCount(tasks) + ")", () => {
+      searchBox.value = "untagged";
+      closeService();
+      render();
+      announce("Showing untagged tasks.");
+    });
+  }
+  serviceButton("Clear filter", () => {
+    searchBox.value = "";
+    closeService();
+    render();
+  });
+  serviceButton("Back to the board", closeService, true);
+}
+
 function spawnRecurringTemplates() {
   const result = recurringDue(templates, localDay());
   if (!result.toSpawn.length) {
@@ -6148,6 +6182,7 @@ function paletteCommands() {
     { label: "🕸 Dependency graph", run: graphDialog },
     { label: "⏱ Time report", run: timeReportDialog },
     { label: "✅ Habits", run: habitDialog },
+    { label: "🏷 Tags overview", run: tagsDialog },
     { label: "🧍 Cycle card density", run: cycleDensity },
     {
       label:

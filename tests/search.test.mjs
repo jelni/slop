@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { fuzzyMatch, textMatches } from "../js/core/search.js";
+import { fuzzyMatch, matchesQuery, textMatches } from "../js/core/search.js";
 
 describe("fuzzyMatch", () => {
   it("matches subsequences", () => {
@@ -29,5 +29,15 @@ describe("textMatches", () => {
   });
   it("empty query matches everything", () => {
     assert.ok(textMatches("   ", "anything"));
+  });
+});
+
+describe("matchesQuery untagged term", () => {
+  it("matches only tasks without tags", () => {
+    const today = "2026-06-10";
+    assert.ok(matchesQuery({ tags: [] }, "untagged", today));
+    assert.ok(matchesQuery({}, "untagged", today));
+    assert.ok(!matchesQuery({ tags: ["work"] }, "untagged", today));
+    assert.ok(matchesQuery({ tags: ["work"] }, "-untagged", today));
   });
 });
