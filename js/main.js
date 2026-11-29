@@ -72,6 +72,15 @@ import {
   formatClock,
   newFocusState,
 } from "./core/focus.js";
+import {
+  deleteTemplate,
+  listTemplates,
+  normalizeTemplateName,
+  recurringDue,
+  saveTemplate,
+  setRecurring,
+} from "./core/templates.js";
+import { suggestTasks } from "./core/suggest.js";
 import { KEYS, loadJSON, makeBoardKey, saveJSON } from "./core/storage.js";
 import { parseTaskInput } from "./core/nlp.js";
 import { matchesFilter } from "./core/filters.js";
@@ -2663,6 +2672,7 @@ window.addEventListener("storage", (event) => {
 });
 render();
 applyFlags();
+spawnRecurringTemplates();
 applyLocale();
 applyComfort();
 applySplit();
@@ -4293,6 +4303,118 @@ function loadTemplate() {
   serviceButton("Cancel", closeService);
 }
 
+function spawnRecurringTemplates() {
+  const result = recurringDue(templates, localDay());
+  if (!result.toSpawn.length) {
+    return;
+  }
+  templates = result.templates;
+  saveJSON(localStorage, templatesKey, templates);
+  for (const entry of result.toSpawn) {
+    for (const item of entry.items) {
+      const parsed = parseTaskInput(item);
+      addTask(parsed.due ? item : item + " today", input);
+    }
+  }
+  announce(result.toSpawn.length + " recurring template(s) spawned.");
+}
+
+function templateManager() {
+  const list = listTemplates(templates);
+  openService(
+    "🧾 Template manager",
+    list.length
+      ? list.length + " saved template(s)"
+      : "No custom templates yet",
+    "Load a template into the board, toggle daily respawn, or delete it. Save the current task input as a new template from here.",
+  );
+  for (const tpl of list) {
+    serviceButton(
+      "▶ Load “" + tpl.name + "” (" + tpl.items.length + ")",
+      () => {
+        for (const item of tpl.items) {
+          addTask(item, input);
+        }
+        closeService();
+        announce("Template “" + tpl.name + "” added.");
+      },
+    );
+    serviceButton(
+      tpl.recurring
+        ? "🔁 “" + tpl.name + "” respawns daily — turn off"
+        : "🔁 Make “" + tpl.name + "” respawn daily",
+      () => {
+        templates = setRecurring(templates, tpl.name, !tpl.recurring);
+        saveJSON(localStorage, templatesKey, templates);
+        closeService();
+        templateManager();
+      },
+    );
+    serviceButton("🗑 Delete “" + tpl.name + "”", () => {
+      templates = deleteTemplate(templates, tpl.name);
+      saveJSON(localStorage, templatesKey, templates);
+      closeService();
+      templateManager();
+    });
+  }
+  serviceButton(
+    "💾 Save task input as template",
+    () => {
+      const name = window.prompt("Template name:", "");
+      if (!name) {
+        return;
+      }
+      const items = input.value
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const result = saveTemplate(templates, name, items);
+      if (result.saved) {
+        templates = result.templates;
+        saveJSON(localStorage, templatesKey, templates);
+        announce("Template “" + normalizeTemplateName(name) + "” saved.");
+      } else {
+        announce("Template needs a name and at least one task line.");
+      }
+      closeService();
+      templateManager();
+    },
+    true,
+  );
+  serviceButton("Back to the board", closeService);
+}
+
+function smartSuggestions() {
+  const today = localDay();
+  const overdueCount = tasks.filter(
+    (task) => !task.done && task.due && task.due < today,
+  ).length;
+  const openCount = tasks.filter((task) => !task.done).length;
+  const completedTitles = activity
+    .filter((entry) => entry.action === "complete")
+    .map((entry) => entry.title);
+  const suggestions = suggestTasks({
+    hour: new Date().getHours(),
+    completedTitles,
+    overdueCount,
+    openCount,
+  });
+  openService(
+    "💡 Smart suggestions",
+    "Based on the time and your history",
+    suggestions.length
+      ? suggestions.join("\n")
+      : "Nothing to suggest right now.",
+  );
+  for (const suggestion of suggestions) {
+    serviceButton("➕ " + suggestion, () => {
+      addTask(suggestion, input);
+      announce("Added “" + suggestion + "”");
+    });
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
 function cycleDensity() {
   list.classList.toggle("dense");
   announce(
@@ -5370,6 +5492,8 @@ petCare = careDecay(petCare, localDay());
 let focusState = newFocusState("pomodoro");
 let focusTimerId = null;
 let focusDialogOpen = false;
+const templatesKey = "tasknebula.templates.v1";
+let templates = loadJSON(localStorage, templatesKey, {});
 const energyKey = KEYS.energy;
 const ENERGY_LEVELS = ["low", "medium", "high"];
 let energy = loadJSON(localStorage, energyKey, "medium");
@@ -5696,6 +5820,8 @@ function paletteCommands() {
     { label: "😤 Rage quit", run: rageQuit },
     { label: "🗑 Trash (restore/purge)", run: trashView },
     { label: "📦 Load starter template", run: loadTemplate },
+    { label: "🧾 Template manager", run: templateManager },
+    { label: "💡 Smart suggestions", run: smartSuggestions },
     { label: "🧍 Cycle card density", run: cycleDensity },
     {
       label:
