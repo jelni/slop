@@ -7147,6 +7147,29 @@ function paletteCommands() {
       },
     },
     {
+      label: "💬 Comment on focused task…",
+      run: () => {
+        const row = document.activeElement?.closest?.(".task");
+        const task = row && rowTasks.get(row);
+        if (!task) {
+          announce("Focus a task card first (j/k).");
+          return;
+        }
+        const text = window.prompt("Comment on “" + task.title + "”:", "");
+        if (!text || !text.trim()) {
+          return;
+        }
+        task.comments = [
+          ...(task.comments || []),
+          { text: text.trim(), day: localDay() },
+        ];
+        task.touchedDay = localDay();
+        save();
+        render();
+        announce("Comment added.");
+      },
+    },
+    {
       label: "📥 Import task from clipboard JSON",
       run: async () => {
         let text;
