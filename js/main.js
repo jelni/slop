@@ -5113,6 +5113,18 @@ function meetingDialog() {
     },
     true,
   );
+  serviceButton("💾 Save notes as Markdown", () => {
+    if (!field.value.trim()) {
+      announce("No notes to save.");
+      return;
+    }
+    downloadBlob(
+      "# Meeting notes\n\n" + field.value.trim() + "\n",
+      "meeting-notes.md",
+      "text/markdown",
+    );
+    announce("Notes downloaded.");
+  });
   serviceButton("➕ Turn notes into tasks", () => {
     const created = notesToTasks(field.value);
     for (const title of created) {
