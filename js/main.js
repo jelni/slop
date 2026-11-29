@@ -2202,10 +2202,31 @@ function render() {
         (task.timeMs ? " · ⏱ " + formatDuration(task.timeMs) : "") +
         (task.energy && task.energy !== "none" ? " · ⚡" + task.energy : "");
     }
+    const assigneeChip = row.querySelector(".assignee");
+    assigneeChip.style.cursor = "pointer";
+    assigneeChip.title = "Click to set assignee";
+    assigneeChip.onclick = () => {
+      const value = window.prompt(
+        "Assignee for “" + task.title + "” (blank to clear):",
+        task.assignee || "",
+      );
+      if (value === null) {
+        return;
+      }
+      task.assignee = value.trim();
+      task.touchedDay = localDay();
+      logActivity("edit", task.title, task);
+      save();
+      render();
+      announce(
+        task.assignee
+          ? "Assigned to " + task.assignee + "."
+          : "Assignee cleared.",
+      );
+    };
     if (task.assignee) {
-      const assignee = row.querySelector(".assignee");
-      assignee.hidden = false;
-      assignee.textContent = "👤 " + task.assignee;
+      assigneeChip.hidden = false;
+      assigneeChip.textContent = "👤 " + task.assignee;
     }
     if (task.location) {
       const location = row.querySelector(".location");
