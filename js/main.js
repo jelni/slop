@@ -3818,6 +3818,20 @@ function presenceTick() {
 }
 setInterval(presenceTick, 5000);
 presenceTick();
+setInterval(() => {
+  for (const [task, row] of taskRows) {
+    if (!task.timerStarted) {
+      continue;
+    }
+    const button = row.querySelector(".timer");
+    if (button) {
+      button.textContent =
+        "⏸ " +
+        Math.max(1, Math.round((Date.now() - task.timerStarted) / 60000)) +
+        "m";
+    }
+  }
+}, 1000);
 
 function toggleGroupMode() {
   groupMode =
