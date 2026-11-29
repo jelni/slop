@@ -4771,6 +4771,24 @@ function bulkAction(action) {
     applyBulk("tag", { tag: tag.trim() });
     return;
   }
+  if (action === "due") {
+    const value = window.prompt(
+      "Due date for " +
+        selectedIds.size +
+        " selected task(s) (YYYY-MM-DD, blank to clear):",
+      "",
+    );
+    if (value === null) {
+      return;
+    }
+    const due = value.trim();
+    if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) {
+      announce("Use YYYY-MM-DD.");
+      return;
+    }
+    applyBulk("due", { due });
+    return;
+  }
   if (action === "category") {
     const name = window.prompt(
       "Move " + selectedIds.size + " selected task(s) to category:",

@@ -114,3 +114,11 @@ test("bulkApply duplicate appends fresh open copies", () => {
   assert.equal(copies[1].done, false);
   assert.deepEqual(result.changed, ["Alpha", "Gamma"]);
 });
+
+test("bulkApply due sets or clears due on selected tasks", () => {
+  const set = bulkApply(tasks, new Set(["a"]), "due", { due: "2026-03-01" });
+  assert.equal(set.tasks.find((t) => t.id === "a").due, "2026-03-01");
+  assert.equal(set.tasks.find((t) => t.id === "b").due, undefined);
+  const cleared = bulkApply(set.tasks, new Set(["a"]), "due", { due: "" });
+  assert.equal(cleared.tasks.find((t) => t.id === "a").due, "");
+});
