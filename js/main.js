@@ -3028,6 +3028,14 @@ if (hashMatch) {
     locateTask(linked);
   }
 }
+const quickAdd = params.get("add");
+if (quickAdd) {
+  addTask(quickAdd, input);
+  const cleanUrl =
+    location.pathname +
+    (boardId ? "?board=" + encodeURIComponent(boardId) : "");
+  history.replaceState(null, "", cleanUrl);
+}
 const snapshotsKey = "tasknebula.snapshots.v1";
 let snapshots = loadJSON(localStorage, snapshotsKey, []);
 snapshots = pushSnapshot(snapshots, boardSnapshot(tasks, localDay()));
