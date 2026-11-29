@@ -4597,6 +4597,15 @@ function trashView() {
     }
     serviceContent.append(listEl);
   }
+  serviceButton("🧨 Purge all", () => {
+    if (!window.confirm("Permanently delete every task in the trash?")) {
+      return;
+    }
+    returnsByBoard.set(boardKey(), []);
+    saveReturns();
+    closeService();
+    announce("Trash purged.");
+  });
   serviceButton("Back to the board", closeService, true);
 }
 
