@@ -154,7 +154,7 @@ import { canPrestige, prestigeReward } from "./core/prestige.js";
 import { mergeTasks } from "./core/merge.js";
 import { createKonamiMatcher } from "./core/konami.js";
 import { importCsvRows, parseCsvLine, toCsvRows } from "./core/csv.js";
-import { formatHistory, recordEdit } from "./core/history.js";
+import { formatHistory, recordEdit, revertEntry } from "./core/history.js";
 import { storageReport, totalBytes } from "./core/privacy.js";
 import { milestoneHit, nextMilestone } from "./core/milestones.js";
 import { rankFor } from "./core/ranks.js";
@@ -5878,6 +5878,23 @@ function historyDialog() {
     const item = document.createElement("li");
     item.textContent =
       formatHistory(entry) + " · " + new Date(entry.at).toLocaleString();
+    const task = tasks.find((entryTask) => entryTask.id === entry.taskId);
+    if (task) {
+      const revert = document.createElement("button");
+      revert.className = "secondary";
+      revert.textContent = "↩ revert";
+      revert.onclick = () => {
+        const index = tasks.indexOf(task);
+        tasks[index] = revertEntry(task, entry);
+        logActivity("edit", task.title, tasks[index]);
+        save();
+        render();
+        announce("Reverted " + entry.field + " on “" + task.title + "”");
+        closeService();
+        historyDialog();
+      };
+      item.append(" ", revert);
+    }
     list.append(item);
   }
   serviceContent.append(list);

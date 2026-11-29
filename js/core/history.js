@@ -8,3 +8,10 @@ export function formatHistory(entry) {
   }
   return `${entry.field}: “${entry.from}” → “${entry.to}”`;
 }
+
+export function revertEntry(task, entry) {
+  if (!task || !entry || !entry.field) {
+    return task;
+  }
+  return { ...task, [entry.field]: entry.from };
+}
