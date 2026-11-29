@@ -5937,10 +5937,6 @@ function taskDetailModel(task, tasks, history = [], today = localDay()) {
 
 
 
-const PRIORITY_BY_LANE = Object.fromEntries(
-  Object.entries(PRIORITY_LANES).map(([key, label]) => [label, key]),
-);
-
 const DUE_BY_LANE = {
   Overdue: (today) => today,
   Today: (today) => today,
@@ -5949,14 +5945,16 @@ const DUE_BY_LANE = {
   "No date": () => "",
 };
 
-const EISENHOWER_BY_LANE = {
-  [EISENHOWER_LANES[0]]: (today) => ({ priority: "high", due: today }),
-  [EISENHOWER_LANES[1]]: () => ({ priority: "high", due: "" }),
-  [EISENHOWER_LANES[2]]: (today) => ({ priority: "none", due: today }),
-  [EISENHOWER_LANES[3]]: () => ({ priority: "low", due: "" }),
-};
-
 function dropOnLane(task, mode, laneName, today) {
+  const PRIORITY_BY_LANE = Object.fromEntries(
+    Object.entries(PRIORITY_LANES).map(([key, label]) => [label, key]),
+  );
+  const EISENHOWER_BY_LANE = {
+    [EISENHOWER_LANES[0]]: (today) => ({ priority: "high", due: today }),
+    [EISENHOWER_LANES[1]]: () => ({ priority: "high", due: "" }),
+    [EISENHOWER_LANES[2]]: (today) => ({ priority: "none", due: today }),
+    [EISENHOWER_LANES[3]]: () => ({ priority: "low", due: "" }),
+  };
   const next = { ...task, touchedDay: today };
   if (mode === "category") {
     return { ...next, category: laneName };
@@ -8968,101 +8966,14 @@ function xpGainFor(priority) {
 
 
 // ===== main.js =====
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 const DENSITIES = ["comfortable", "compact"];
 const CONFETTI_LEVELS = ["off", "low", "high"];
 const densityKey = KEYS.density;
 let density = loadJSON(localStorage, densityKey, "comfortable");
-if (!DENSITIES.includes(density)) {
-  density = "comfortable";
-}
 const confettiKey = KEYS.confettiLevel;
 let confettiLevel = loadJSON(localStorage, confettiKey, 1);
-if (![0, 1, 2].includes(confettiLevel)) {
-  confettiLevel = 1;
-}
 const dyslexicKey = KEYS.dyslexicFont;
 let dyslexicFont = loadJSON(localStorage, dyslexicKey, false);
-function applyComfort() {
-  document.documentElement.dataset.density = density;
-  document.documentElement.dataset.font = dyslexicFont
-    ? "dyslexic"
-    : "standard";
-}
-
-
-
 const params = new URLSearchParams(location.search);
 let boardId = params.get("board") || "";
 let turn = 0;
@@ -9083,8 +8994,694 @@ let tasks = [
   { title: "Disrupt the grocery list", done: false },
   { title: "Achieve inbox singularity", done: true },
 ];
-
 let readOnly = false;
+const boardChannel = new BroadcastChannel("tasknebula-board");
+const transcript = document.querySelector("#transcript");
+const channelButtons = document.querySelectorAll("[data-channel]");
+let activeChannel = "";
+const buckets = BUCKETS;
+const bucketTemplate = document
+  .querySelector("#row")
+  .content.querySelector(".bucket");
+const progressTrack = document.querySelector(".wave-track");
+const progressFill = document.querySelector(".wave-fill");
+const searchBox = document.querySelector("#task-search");
+const editor = document.querySelector("#task-editor");
+const editName = document.querySelector("#edit-name");
+const editDate = document.querySelector("#edit-date");
+const editPriority = document.querySelector("#edit-priority");
+const editRepeat = document.querySelector("#edit-repeat");
+const editTags = document.querySelector("#edit-tags");
+const editSubtasks = document.querySelector("#edit-subtasks");
+const editAssignee = document.querySelector("#edit-assignee");
+const editBlocks = document.querySelector("#edit-blocks");
+const webhookKey = KEYS.webhook;
+let webhookUrl = loadJSON(localStorage, webhookKey, "");
+const flagsKey = KEYS.flags;
+let flags = loadJSON(localStorage, flagsKey, DEFAULT_FLAGS);
+const editIcon = document.querySelector("#edit-icon");
+const editColor = document.querySelector("#edit-color");
+const editUrl = document.querySelector("#edit-url");
+const editLocation = document.querySelector("#edit-location");
+const editEst = document.querySelector("#edit-est");
+const editEnergy = document.querySelector("#edit-energy");
+const editNotes = document.querySelector("#edit-notes");
+let editingTask;
+let draggedTask;
+const streakKey = KEYS.streak;
+let streak = { day: "", length: 0 };
+const daysKey = KEYS.streakDays;
+let doneDays = [];
+const activityKey = KEYS.activity;
+let activity = loadJSON(localStorage, activityKey, []);
+let lastActivityAt = Date.now();
+const announcer = document.querySelector("#announcer");
+const xpKey = KEYS.xp;
+const prestigeKey = KEYS.prestige;
+let prestige = loadJSON(localStorage, prestigeKey, 0);
+const historyKey = KEYS.history;
+let editHistory = loadJSON(localStorage, historyKey, []);
+const catKey = KEYS.catCompletions;
+let catLedger = loadJSON(localStorage, catKey, []);
+let xp = 0;
+const questKey = "tasknebula.quest.v1";
+const questTarget = 3;
+let quest = { day: "", progress: 0, claimed: false };
+const coinKey = "tasknebula.coins.v1";
+let coins = 0;
+const freezeKey = "tasknebula.freezes.v1";
+let freezes = 0;
+const relativeDatesKey = "tasknebula.relative-dates";
+let relativeDates = loadJSON(localStorage, relativeDatesKey, false);
+const quietKey = "tasknebula.quiet-hours";
+let quietOn = loadJSON(localStorage, quietKey, false);
+const collapsedLanesKey = "tasknebula.collapsed-lanes.v1";
+const collapsedLanes = new Set(loadJSON(localStorage, collapsedLanesKey, []));
+const quietStartKey = "tasknebula.quiet-start";
+const QUIET_STARTS = [18, 20, 22];
+let quietStart = Number(loadJSON(localStorage, quietStartKey, 22));
+const themeCfgKey = "tasknebula.theme-cfg";
+let themeCfg = loadJSON(localStorage, themeCfgKey, {
+  accent: 0,
+  radius: 2,
+  speed: 1,
+  accentCustom: "",
+  autoByHour: false,
+});
+const boardThemesKey = "tasknebula.board-themes.v1";
+let boardThemes = loadJSON(localStorage, boardThemesKey, {});
+const scoresKey = "tasknebula.game-scores.v1";
+let gameScores = loadJSON(localStorage, scoresKey, {});
+let arcadeMuted = false;
+let practiceMode = false;
+const fontKey = "tasknebula.font-scale";
+const fontScales = [1, 1.12, 1.25];
+let fontScaleIndex = 0;
+const partyColors = ["#68faff", "#ff77bb", "#ffd75c", "#ac83ff", "#81ffb4"];
+const caretRuler = document.createElement("canvas").getContext("2d");
+let lastCombo = 0;
+const soundToggle = document.querySelector("#sound-toggle");
+const soundKey = KEYS.sound;
+let soundEnabled = true;
+let audioContext;
+const melodies = {
+  add: [440, 660],
+  move: [540, 430],
+  complete: [523, 659, 784, 1047],
+  scanner: [1660, 1660],
+  hotline: [440, 480, 440, 480, 440, 480],
+  purchase: [784, 988, 1568],
+};
+const dropScores = {
+  Common: {
+    notes: [392, 523, 784],
+    wave: "triangle",
+    beat: 0.09,
+    tail: 0.28,
+  },
+  Rare: {
+    notes: [494, 622, 740, 988, 1245],
+    wave: "sine",
+    beat: 0.083,
+    tail: 0.62,
+  },
+  Legendary: {
+    notes: [392, 523, 659, 784, 1047, 1319, 1568],
+    wave: "triangle",
+    beat: 0.093,
+    tail: 0.9,
+    bass: 98,
+  },
+};
+let capsuleOutput;
+let capsuleSequence = 0;
+const taskRows = new Map();
+const rowTasks = new Map();
+const lanes = new Map();
+const statusLaneNames = STATUS_LANES;
+const dynamicLaneNames = new Set();
+let hideEmpty = false;
+const searchHistoryKey = "tasknebula.search-history.v1";
+let searchHistory = loadJSON(localStorage, searchHistoryKey, []);
+const service = document.querySelector("#task-service");
+const serviceContent = document.querySelector("#service-content");
+const serviceActions = document.querySelector("#service-actions");
+const returnsByBoard = new Map();
+const surpriseTasks = [
+  "Fix the spreadsheet that lists all our spreadsheets",
+  "Mark the banana urgent before it develops freckles",
+  "Give the smoke alarm a deadline for its next chirp",
+  "Fix the haunted pivot table by complimenting column B",
+  "Assign an urgent chaperone to the reply-all button",
+  "Move today's existential crisis to a smaller room",
+  "Fix the printer by introducing it to a younger printer",
+  "Write an urgent incident report about the missing good spoon",
+  "Set a deadline for choosing a new deadline",
+  "Fix the typo on the Employee of the Moth plaque",
+  "Tell the urgent potato its ticket has been escalated",
+  "Fix the chair that applauds whenever anyone stands",
+  "Put an urgent sticky note on the sticky note shortage",
+  "Decide today which panic belongs on the shared calendar",
+  "Fix the fridge light's work-life balance",
+  "Get the emergency backup kazoo tuned today",
+  "Fix the progress bar stuck at spiritually complete",
+  "Tell the cactus its growth review is today",
+  "Fix the office clock's commitment to yesterday",
+  "Declare an urgent truce between the two thermostats",
+  "Ship a patch that makes the kettle say finally",
+  "Build a tiny stage for the quarterly stapler keynote",
+  "Deploy the emotional support loading spinner",
+  "Launch the beta version of Thursday",
+  "Release the meeting minutes as a concept album",
+  "Build a velvet rope around the premium biscuits",
+  "Ship the office fern its first royalty cheque",
+  "Code a dark mode for the inside of the cupboard",
+  "Launch a podcast with the microwave beep",
+  "Release the director's cut of the lunch menu",
+  "Build a cardboard charging dock for one grape",
+  "Ship a firmware update to the motivational poster",
+  "Deploy a second mascot to supervise the first mascot",
+  "Launch a waiting list for the shorter waiting list",
+  "Build a trophy for opening the right tab first try",
+  "Release a patch note explaining why the rug moved",
+  "Ship one artisanal pixel to the design department",
+  "Build a tiny drawbridge over the keyboard crumbs",
+  "Deploy a screensaver that looks busy on my behalf",
+  "Launch a loyalty programme for people who leave early",
+  "Wash the mug that now qualifies as a terrarium",
+  "Buy one ceremonial lime for the department",
+  "Clean the drawer marked miscellaneous cables of destiny",
+  "Do the laundry before the socks elect a mayor",
+  "Cook the noodles according to the terms of service",
+  "Buy googly eyes for the office hole punch",
+  "Wash the spoon from the great yoghurt incident",
+  "Clean the whiteboard without disturbing the ancient prophecy",
+  "Buy a smaller basket to organise the basket collection",
+  "Give the grocery list a season finale",
+  "Clean the toaster's crumb archive",
+  "Wash the reusable bag full of other reusable bags",
+  "Buy milk with a more ambitious personal brand",
+  "Cook a potato shaped like the company logo",
+  "Clean the shelf reserved for future shelf organisers",
+  "Fold the laundry into legally distinct rectangles",
+  "Buy the fancy dish soap and expense it to morale",
+  "Wash the fruit bowl's single decorative pebble",
+  "Clean the crumbs out of the executive crumb tray",
+  "Buy a label maker label for the label maker",
+  "Email the pigeon our revised flight policy",
+  "Schedule a meeting to retire the meeting about chairs",
+  "Reply to the calendar invite with a weather forecast",
+  "Invoice the cat for premium sunbeam access",
+  "Call the hold music hotline to request an encore",
+  "Email the team a smaller photo of the big sandwich",
+  "Circle back with the boomerang procurement team",
+  "Invite the mute button to its own exit meeting",
+  "Reply to the fridge magnet's passive-aggressive memo",
+  "Send an invoice for thinking about the invoice",
+  "Call a meeting to choose the official meeting biscuit",
+  "Email the moon about its inconsistent office hours",
+  "Clear the inbox down to one load-bearing newsletter",
+  "Reply to the survey asking how surveys make you feel",
+  "Call the lift and congratulate it on moving up",
+  "Email a permission slip for wearing the big headphones",
+  "Draft a meeting agenda entirely in bird noises",
+  "Send the inbox a postcard from annual leave",
+  "Invoice the vending machine for swallowing my afternoon",
+  "Circle back once more for the little dotted line",
+  "Give the spare key a mysterious backstory",
+  "Rank the clouds by their potential as office furniture",
+  "Rename the Wi-Fi after its greatest fear",
+  "Teach the houseplant the difference between debit and credit",
+  "Measure the hallway in units of baguette",
+  "Write a heartfelt endorsement for the undo button",
+  "Award the stapler a blue belt in paperwork",
+  "Pick a walk-on song for opening the curtains",
+  "Count how many pens are secretly one pen",
+  "Put a miniature graduation cap on the last teabag",
+  "Draw a floor plan of the dream you barely remember",
+  "Appoint a vice president of turning things sideways",
+  "Give every browser tab a horse racing name",
+  "Audit the vibes under the sofa cushion",
+  "Write a haiku about a mildly warm charger",
+  "Find a tasteful frame for the parking receipt",
+  "Ask the mirror to sign a mutual reflection agreement",
+  "Coach the rubber duck through its impostor syndrome",
+  "Name a constellation after the holes in the colander",
+  "Issue a press release confirming the existence of soup",
+];
+const voiceButton = document.querySelector("#voice-add");
+const SpeechRecognitionCtor =
+  window.SpeechRecognition || window.webkitSpeechRecognition;
+const sortSelect = document.querySelector("#task-sort");
+const groupSelect = document.querySelector("#group-mode");
+const hideEmptyBox = document.querySelector("#hide-empty");
+const hashMatch = /^#task-(.+)$/.exec(location.hash);
+const quickAdd = params.get("add");
+const snapshotsKey = "tasknebula.snapshots.v1";
+let snapshots = loadJSON(localStorage, snapshotsKey, []);
+const lastBackupKey = KEYS.lastBackup;
+const lastBackup = Number(loadJSON(localStorage, lastBackupKey, 0));
+const lastLoginKey = KEYS.lastLogin;
+const lastLogin = loadJSON(localStorage, lastLoginKey, "");
+const todayLogin = localDay();
+const palette = document.querySelector("#palette");
+const paletteInput = document.querySelector("#palette-input");
+const paletteList = document.querySelector("#palette-list");
+const importFile = document.querySelector("#import-file");
+let paletteIndex = 0;
+const commandHistoryKey = "tasknebula.command-history.v1";
+let commandHistory = loadJSON(localStorage, commandHistoryKey, []);
+const notifyKey = "tasknebula.notified.v1";
+let notified = [];
+let remindersEnabled = false;
+const digestKey = "tasknebula.digest.v1";
+let lastDigest = "";
+const achieveKey = "tasknebula.achievements.v1";
+let achievements = [];
+const pomodoroChip = document.querySelector("#pomodoro-chip");
+let pomodoroTimer = null;
+const viewsKey = "tasknebula.views.v1";
+let views = [];
+const presenceEl = document.querySelector("#presence");
+const myPresenceId = taskId();
+const peers = new Map();
+let presenceChannel = null;
+const appearanceKey = "tasknebula.appearance";
+const appearances = [
+  "default",
+  "light",
+  "high-contrast",
+  "colorblind-safe",
+  "auto",
+];
+let appearanceIndex = 0;
+const schemeQuery = window.matchMedia?.("(prefers-color-scheme: light)");
+const onboardKey = "tasknebula.onboarded.v1";
+let onboarded = false;
+const chatToggle = document.querySelector("#chat-toggle");
+const chatBox = document.querySelector("#board-chat");
+const chatLogEl = document.querySelector("#chat-log");
+const chatForm = document.querySelector("#chat-form");
+const chatInput = document.querySelector("#chat-input");
+const starterTemplates = {
+  "Moving house": [
+    "Pack the kitchen",
+    "Book the van for saturday",
+    "Change address at the bank",
+    "Label 47 boxes",
+    "Return the borrowed ladder",
+    "Cancel the old wifi @2025-12-01",
+  ],
+  "Game jam": [
+    "Pick a cursed theme",
+    "Ship something broken friday",
+    "Add one dolphin",
+    "Write the README nobody reads",
+    "Playtest with the cat",
+    "Deploy at 3am",
+  ],
+  Wedding: [
+    "Book the venue",
+    "Send invites #formal",
+    "Taste three cakes",
+    "Pick a playlist",
+    "Practice the toast",
+    "Charge the camera",
+  ],
+  "Exam week": [
+    "Revise chapter 4",
+    "Sleep once",
+    "Buy coffee in bulk",
+    "Do the past paper friday",
+    "Panic elegantly",
+    "Submit before the deadline",
+  ],
+};
+let bulkBar;
+const quickChips = document.createElement("div");
+const clearChip = document.createElement("button");
+let lanesCollapsed = false;
+const localeKey = KEYS.locale;
+let locale = loadJSON(localStorage, localeKey, "en");
+const pinKey = KEYS.pin;
+let pinHash = loadJSON(localStorage, pinKey, "");
+const pinLock = document.querySelector("#pin-lock");
+const moodKey = KEYS.mood;
+let moodLog = loadJSON(localStorage, moodKey, []);
+const totdKey = "tasknebula.totd-salt.v1";
+let totdState = loadJSON(localStorage, totdKey, { day: "", salt: 0 });
+const petKey = KEYS.petCare;
+let petCare =
+  loadJSON(localStorage, petKey, null) || defaultPetCare(localDay());
+const baseTitle = document.title;
+let focusState = newFocusState("pomodoro");
+let focusTimerId = null;
+let focusDialogOpen = false;
+const focusSessionsKey = "tasknebula.focus-sessions.v1";
+let focusSessions = Number(loadJSON(localStorage, focusSessionsKey, 0)) || 0;
+const templatesKey = "tasknebula.templates.v1";
+let templates = loadJSON(localStorage, templatesKey, {});
+let selectedIds = new Set();
+const habitsKey = "tasknebula.habits.v1";
+let habits = loadJSON(localStorage, habitsKey, {});
+const meetingNotesKey = "tasknebula.meeting-notes.v1";
+let meetingStartedAt = 0;
+let meetingTimerId = null;
+const energyKey = KEYS.energy;
+const ENERGY_LEVELS = ["low", "medium", "high"];
+let energy = loadJSON(localStorage, energyKey, "medium");
+const NUDGES = [
+  "The reef is quiet. Any task worth shipping?",
+  "Idle hands are the dolphin's workshop.",
+  "Your streak is watching you.",
+  "A capsule pull is free once a day, you know.",
+];
+const splitKey = KEYS.split;
+let split = loadJSON(localStorage, splitKey, false);
+let detailTaskId = null;
+const detailPane = document.querySelector("#task-detail");
+const detailEmpty = document.querySelector("#task-detail-empty");
+const detailBody = document.querySelector("#task-detail-body");
+const doNotPress = document.querySelector("#do-not-press");
+const konami = createKonamiMatcher();
+let deferredInstall = null;
+const pitchline = document.querySelector("#pitchline");
+let pitchIndex = 0;
+const hype = document.querySelector("#hype");
+const crowd = document.querySelector("#crowd");
+const applause = document.querySelector("#applause");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let frame;
+const clubKey = KEYS.club;
+const badges = BADGES;
+const localStationId = stationId();
+let club = {
+  stationId: localStationId,
+  inviter: "",
+  referrals: [],
+  tickets: 0,
+  lastPull: "",
+  badges: {},
+  equipped: "",
+};
+const reveal = document.querySelector("#capsule-reveal");
+const offer = document.querySelector("#capsule-offer");
+const pullButton = document.querySelector("#pull");
+const premiumOpens = PREMIUM_OPENS;
+let displayedClubDay = localDay();
+const halo = document.querySelector("#cursor-halo");
+let activeCard;
+const entranceQueue = new Set();
+let entrance;
+const entranceObserver = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (entry.isIntersecting) {
+      entranceQueue.add(entry.target);
+    } else {
+      entranceQueue.delete(entry.target);
+    }
+  }
+  playNextEntrance();
+});
+const revealCards = document.querySelectorAll(
+  ".workspace-highlights,.arcade-counter,.reef-feature,.broadcast,.studio-extras,.integrations,.club,.pitch,.offer,.sponsor-strip,.reviews",
+);
+let scrollFrame = 0;
+let destination = 0;
+let lastWheelTime = -Infinity;
+let lastDirection = 0;
+let lastStepTime = -Infinity;
+const commercials = [
+  {
+    title: "Hot singles in your area",
+    pitch: "Three individually wrapped cheeses are 84°F and getting warmer.",
+    brand: "Curd Radar",
+    cta: "Meet a single",
+    result: "Brie, 29°C, is typing with the rind.",
+    icon: "🧀",
+    hue: 334,
+  },
+  {
+    title: "FREE Club Penguin download 2026!!",
+    pitch: "One penguin. One club. Broadband fish connection required.",
+    brand: "Igloo Driver Warehouse",
+    cta: "Start download",
+    result: "Delivery complete: 🐧🏌️. He brought his own nine iron.",
+    icon: "🐧",
+    hue: 202,
+  },
+  {
+    title: "Sumpbräu",
+    pitch: "All the flavor of shouting at a forklift.",
+    brand: "Municipal lager",
+    cta: "Inspect the brew",
+    result: "Cold-filtered through a second, smaller forklift.",
+    icon: "SUMP",
+    art: "sump-ad",
+    prop: "sump-can",
+  },
+  {
+    title: "Hallway Plus",
+    pitch:
+      "Someone is outside. Upgrade to find out which side of the door you’re on.",
+    brand: "Residential optics",
+    cta: "Check peephole",
+    result: "Oh good. From this side it looks like you’re home.",
+    icon: "",
+    art: "peephole-ad",
+  },
+  {
+    title: "Congratulations, Visitor #6",
+    pitch: "The first five declined the boat. Their loss.",
+    brand: "Dock Claims Office",
+    cta: "Claim boat",
+    result: "Your bathtub has been reclassified as a marina.",
+    icon: "🛶",
+    hue: 48,
+  },
+  {
+    title: "Gravy Minutes",
+    pitch: "Pour 400 minutes of hot beef talk onto any phone.",
+    brand: "Cellular catering",
+    cta: "Check coverage",
+    result: "Full bars in the stockroom. One bouillon cube everywhere else.",
+    icon: "GRAVY",
+    art: "gravy-ad",
+  },
+  {
+    title: "Download more elbows",
+    pitch: "Doctors hate how much sleeve this one trick fills.",
+    brand: "Joint Installer",
+    cta: "Get third elbow",
+    result: "Installed halfway down your least favorite cardigan.",
+    icon: "💪",
+    hue: 271,
+  },
+  {
+    title: "Local moth wants your lamp",
+    pitch: "One dusty bachelor within fluttering distance.",
+    brand: "Porchlight Personals",
+    cta: "Read message",
+    result: "hey is that a 60 watt or are you just happy to see me",
+    icon: "🦋",
+    hue: 316,
+  },
+  {
+    title: "BLINKLEASE®",
+    pitch: "Your first 20 blinks are free. Winking counts as two transactions.",
+    brand: "Ocular financing",
+    cta: "Check balance",
+    result: "You blinked while reading the terms. Nineteen remain.",
+    icon: "",
+    art: "blink-ad",
+    prop: "blink-lens",
+  },
+  {
+    title: "Your fridge has a voicemail",
+    pitch: "It called from inside the apartment. Again.",
+    brand: "Cold Caller ID",
+    cta: "Play message",
+    result: "“The light goes out for you, too, right?”",
+    icon: "🧊",
+    hue: 184,
+  },
+  {
+    title: "Get rich by Tuesday*",
+    pitch: "Own a controlling interest in the office swear jar.",
+    brand: "Desk Capital",
+    cta: "Read the asterisk",
+    result: "*We bought the rights to the word Tuesday. It now means never.",
+    icon: "🫙",
+    hue: 112,
+  },
+  {
+    title: "Mouth Census",
+    pitch: "Our records show 31 teeth. Count again. We can wait.",
+    brand: "Dental reconciliation",
+    cta: "Dispute count",
+    result: "The missing tooth has already filed separately.",
+    icon: "🦷🦷",
+    art: "teeth-ad",
+  },
+  {
+    title: "Printer ink near you",
+    pitch: "Lonely cartridges seeking long-term contractual commitment.",
+    brand: "Toner Mingle",
+    cta: "Meet cyan",
+    result: "Cyan wants to know if magenta can come too.",
+    icon: "🖨️",
+    hue: 190,
+  },
+  {
+    title: "Pocket Foreman",
+    pitch:
+      "A tiny man who leans on your phone and says “big job.” Now unionized.",
+    brand: "Portable supervision",
+    cta: "Get an estimate",
+    result: "He sucked air through his teeth. That’ll be forty bucks.",
+    icon: "👷",
+    art: "foreman-ad",
+  },
+  {
+    title: "HAMFAX 2000",
+    pitch: "Dial 9 for an outside lunch. Load mustard in tray 2.",
+    brand: "Office catering",
+    cta: "Fax one slice",
+    result: "Payroll received your ham and deducted it as income.",
+    icon: "1 OF 1 LB",
+    art: "ham-ad",
+    prop: "ham-slip",
+  },
+  {
+    title: "Unclaimed shadow?",
+    pitch: "A silhouette matching your outline was found leaving early.",
+    brand: "Lost & Foundry",
+    cta: "Identify shadow",
+    result: "It knows the walk. It asked us not to give you the address.",
+    icon: "👤",
+    hue: 254,
+  },
+  {
+    title: "FREE roof inspection",
+    pitch: "An accredited pigeon is already standing by.",
+    brand: "Gutter Witness",
+    cta: "Read report",
+    result: "Roof present. Sandwich absent. Two stars.",
+    icon: "🐦",
+    hue: 31,
+  },
+  {
+    title: "Cancel your subscription to stairs",
+    pitch: "Get back the time you spend being slightly higher up.",
+    brand: "FloorZero",
+    cta: "See my savings",
+    result: "Your upstairs is now a separate billing address.",
+    icon: "🪜",
+    hue: 267,
+  },
+  {
+    title: "Your pillow won a dashcam",
+    pitch: "See eight hours of footage from the other side.",
+    brand: "Sleep Evidence",
+    cta: "Preview footage",
+    result: "At 03:14 the pillow gets up for a glass of water.",
+    icon: "🛏️",
+    hue: 229,
+  },
+  {
+    title: "You could be owed soup",
+    pitch: "Worked near a ladle between 1998 and lunchtime?",
+    brand: "Broth Settlement Group",
+    cta: "Estimate payout",
+    result: "After legal fees, your share is one damp crouton.",
+    icon: "🥣",
+    hue: 15,
+  },
+];
+const creativeTemplate = document.querySelector("#sponsor-creative");
+const airspace = document.querySelector("#ad-airspace");
+const adScore = document.querySelector("#ad-score");
+const adVictory = document.querySelector("#ad-victory");
+let adDeck = [];
+let adsClosed = 0;
+let spawnTimer = null;
+let standbyAds = 10;
+let racePace = 1;
+let slowdownAt = 0;
+const adPaceKey = KEYS.adPace;
+const adPaceSlider = document.querySelector("#ad-pace");
+let adPaceIndex = Number(loadJSON(localStorage, adPaceKey, 1));
+const mutedKey = KEYS.mutedBrands;
+let mutedBrands = loadJSON(localStorage, mutedKey, []);
+const hintedClose = document.querySelector(
+  ".studio-sidebar .spot-heading button",
+);
+const dismissTip = document.createElement("small");
+const cookieNotice = document.querySelector("#cookie-notice");
+const cookieKey = KEYS.cookieNotice;
+const newsletter = document.querySelector("#newsletter");
+const subscribe = document.querySelector("#subscribe");
+const newsletterCopy = document.querySelector("#newsletter-copy");
+let showInvitation = true;
+let invitationTimer;
+const promotion = document.querySelector("#reef-ad");
+let firstVisit = true;
+const claim = document.querySelector("#claim");
+const invite = document.querySelector("#invite");
+const inviteLink = document.querySelector("#invite-link");
+const solo = document.querySelector("#solo");
+const joinForm = document.querySelector("#join-form");
+const turnInput = document.querySelector("#turn-code");
+const login = document.querySelector("#login");
+const loginDialog = document.querySelector("#login-dialog");
+const leagueStatus = document.querySelector("#league-status");
+const providers = [
+  ["google", "Google", "4285f4"],
+  ["facebook", "Facebook", "1877f2"],
+  ["discord", "Discord", "5865f2"],
+  ["1password", "1Password", "1265ed"],
+  ["openai", "ChatGPT", "151515"],
+  ["roblox", "Roblox", "20252b"],
+  ["lego", "LEGO", "cd1812"],
+  ["fortnite", "Fortnite", "222222"],
+  ["googleplus", "Google+", "d64c3d"],
+  ["clubpenguin", "Club Penguin", "174dad"],
+  ["brazzers", "Brazzers", "191919"],
+  ["gelbooru", "Gelbooru", "3967a6"],
+  ["duolingo", "Duolingo", "479700"],
+  ["tinder", "Tinder", "ff4458"],
+  ["onlyfans", "OnlyFans", "009ddb"],
+  ["4chan", "4chan", "448331"],
+  ["thepiratebay", "The Pirate Bay", "473324"],
+  ["n26", "Online banking (N26)", "176e66"],
+  ["visa", "Visa", "173694"],
+  ["mastercard", "Mastercard", "cb4818"],
+  ["ikea", "IKEA", "0058a3"],
+  ["lidl", "Lidl Plus", "0755a3"],
+  ["ebay", "eBay", "c33135"],
+  ["aliexpress", "AliExpress", "d92919"],
+  ["letterboxd", "Letterboxd", "17794d"],
+  ["myanimelist", "MyAnimeList", "2e51a2"],
+  ["soul", "your Soul", "8841a8"],
+  ["wifi", "Neighbours Wi-Fi", "3864ae"],
+  ["burger", "Your cat’s burger account", "be633b"],
+  ["fax", "the fax machine at city hall", "586e83"],
+];
+const svgNamespace = "http://www.w3.org/2000/svg";
+const playerKey = "tasknebula.parody-player.v1";
+let player = null;
+if (!DENSITIES.includes(density)) {
+  density = "comfortable";
+}
+if (![0, 1, 2].includes(confettiLevel)) {
+  confettiLevel = 1;
+}
+function applyComfort() {
+  document.documentElement.dataset.density = density;
+  document.documentElement.dataset.font = dyslexicFont
+    ? "dyslexic"
+    : "standard";
+}
 try {
   const saved = localStorage.getItem(boardKey());
   if (saved !== null) {
@@ -9100,12 +9697,10 @@ try {
 } catch {
   document.querySelector("#storage").textContent = "Local save unavailable";
 }
-
 runMigrations(localStorage, {
   [KEYS.missions]: (saved) =>
     (Array.isArray(saved) ? saved : []).map((task) => normalizeTask(task)),
 });
-
 if (location.hash.startsWith("#view=")) {
   try {
     const bytes = Uint8Array.from(atob(location.hash.slice(6)), (char) =>
@@ -9121,8 +9716,6 @@ if (location.hash.startsWith("#view=")) {
     announce("That read-only link could not be opened.");
   }
 }
-
-const boardChannel = new BroadcastChannel("tasknebula-board");
 boardChannel.onmessage = (event) => {
   if (!event.data || event.data.key !== boardKey() || !event.data.payload) {
     return;
@@ -9147,7 +9740,6 @@ boardChannel.onmessage = (event) => {
     // Ignore malformed remote updates.
   }
 };
-
 function save() {
   if (readOnly) {
     return;
@@ -9163,11 +9755,6 @@ function save() {
     document.querySelector("#storage").textContent = "Local save unavailable";
   }
 }
-
-const transcript = document.querySelector("#transcript");
-const channelButtons = document.querySelectorAll("[data-channel]");
-let activeChannel = "";
-
 function updateChannel() {
   if (!activeChannel) {
     return;
@@ -9226,7 +9813,6 @@ function updateChannel() {
       break;
   }
 }
-
 for (const button of channelButtons) {
   button.onclick = () => {
     activeChannel = button.dataset.channel;
@@ -9237,17 +9823,9 @@ for (const button of channelButtons) {
     updateChannel();
   };
 }
-
-const buckets = BUCKETS;
-const bucketTemplate = document
-  .querySelector("#row")
-  .content.querySelector(".bucket");
 for (const bucket of buckets) {
   bucketTemplate.add(new Option(bucket.name, bucket.name));
 }
-
-const progressTrack = document.querySelector(".wave-track");
-const progressFill = document.querySelector(".wave-fill");
 function updateDashboard(completed) {
   const percent = tasks.length
     ? Math.round((completed / tasks.length) * 100)
@@ -9262,7 +9840,6 @@ function updateDashboard(completed) {
   );
   progressFill.style.width = percent + "%";
 }
-
 function updateHealthChip() {
   const chip = document.querySelector("#health-chip");
   if (!chip) {
@@ -9277,7 +9854,6 @@ function updateHealthChip() {
     chip.onclick = () => healthDialog();
   }
 }
-
 for (const chart of document.querySelectorAll(".metrics svg")) {
   const points = [];
   for (let x = 0; x <= 126; x += 7) {
@@ -9288,7 +9864,6 @@ for (const chart of document.querySelectorAll(".metrics svg")) {
   line.setAttribute("points", points.join(" "));
   chart.append(line);
 }
-
 for (const task of tasks) {
   normalizeTask(task);
   const savedBucket = buckets.find(
@@ -9297,7 +9872,6 @@ for (const task of tasks) {
   );
   task.category = savedBucket ? savedBucket.name : suggestBucket(task.title);
 }
-
 if (readOnly) {
   document.body.classList.add("readonly");
   const banner = document.querySelector("#readonly-banner");
@@ -9306,20 +9880,6 @@ if (readOnly) {
   }
 }
 save();
-const searchBox = document.querySelector("#task-search");
-const editor = document.querySelector("#task-editor");
-const editName = document.querySelector("#edit-name");
-const editDate = document.querySelector("#edit-date");
-const editPriority = document.querySelector("#edit-priority");
-const editRepeat = document.querySelector("#edit-repeat");
-const editTags = document.querySelector("#edit-tags");
-const editSubtasks = document.querySelector("#edit-subtasks");
-const editAssignee = document.querySelector("#edit-assignee");
-const editBlocks = document.querySelector("#edit-blocks");
-const webhookKey = KEYS.webhook;
-let webhookUrl = loadJSON(localStorage, webhookKey, "");
-const flagsKey = KEYS.flags;
-let flags = loadJSON(localStorage, flagsKey, DEFAULT_FLAGS);
 function saveFlags() {
   saveJSON(localStorage, flagsKey, flags);
   applyFlags();
@@ -9356,24 +9916,11 @@ function fireWebhook(event, task) {
     body: JSON.stringify(buildWebhookPayload(event, task)),
   }).catch(() => {});
 }
-const editIcon = document.querySelector("#edit-icon");
-const editColor = document.querySelector("#edit-color");
-const editUrl = document.querySelector("#edit-url");
-const editLocation = document.querySelector("#edit-location");
-const editEst = document.querySelector("#edit-est");
-const editEnergy = document.querySelector("#edit-energy");
-const editNotes = document.querySelector("#edit-notes");
-let editingTask;
-let draggedTask;
-
-const streakKey = KEYS.streak;
-let streak = { day: "", length: 0 };
 try {
   streak = JSON.parse(localStorage.getItem(streakKey)) || streak;
 } catch {
   document.querySelector("#storage").textContent = "Local save unavailable";
 }
-
 function currentStreak() {
   const result = streakWithFreezes(streak, localDay(), freezes);
   if (result.freezeUsed) {
@@ -9387,7 +9934,6 @@ function currentStreak() {
   }
   return result.length;
 }
-
 function displayStreak() {
   document.querySelector("#daily-streak").textContent =
     "🔥 " +
@@ -9402,18 +9948,11 @@ function displayStreak() {
         : "";
   }
 }
-
-const daysKey = KEYS.streakDays;
-let doneDays = [];
 try {
   doneDays = JSON.parse(localStorage.getItem(daysKey)) || [];
 } catch {
   doneDays = [];
 }
-
-const activityKey = KEYS.activity;
-let activity = loadJSON(localStorage, activityKey, []);
-let lastActivityAt = Date.now();
 function logActivity(action, title, task) {
   lastActivityAt = Date.now();
   activity = recordActivity(activity, {
@@ -9426,23 +9965,12 @@ function logActivity(action, title, task) {
     fireWebhook(action, task);
   }
 }
-
-const announcer = document.querySelector("#announcer");
 function announce(message) {
   announcer.textContent = "";
   requestAnimationFrame(() => {
     announcer.textContent = message;
   });
 }
-
-const xpKey = KEYS.xp;
-const prestigeKey = KEYS.prestige;
-let prestige = loadJSON(localStorage, prestigeKey, 0);
-const historyKey = KEYS.history;
-let editHistory = loadJSON(localStorage, historyKey, []);
-const catKey = KEYS.catCompletions;
-let catLedger = loadJSON(localStorage, catKey, []);
-let xp = 0;
 try {
   xp = JSON.parse(localStorage.getItem(xpKey)) || 0;
 } catch {
@@ -9470,10 +9998,6 @@ function awardXp(points) {
   announce("+" + points + " XP");
 }
 updateXpChip();
-
-const questKey = "tasknebula.quest.v1";
-const questTarget = 3;
-let quest = { day: "", progress: 0, claimed: false };
 try {
   quest = JSON.parse(localStorage.getItem(questKey)) || quest;
 } catch {
@@ -9516,9 +10040,6 @@ function progressQuest() {
   updateQuestChip();
 }
 updateQuestChip();
-
-const coinKey = "tasknebula.coins.v1";
-let coins = 0;
 try {
   coins = JSON.parse(localStorage.getItem(coinKey)) || 0;
 } catch {
@@ -9550,21 +10071,11 @@ function spendCoins(amount) {
   return true;
 }
 updateCoinChip();
-
-const freezeKey = "tasknebula.freezes.v1";
-let freezes = 0;
 try {
   freezes = JSON.parse(localStorage.getItem(freezeKey)) || 0;
 } catch {
   freezes = 0;
 }
-
-const relativeDatesKey = "tasknebula.relative-dates";
-let relativeDates = loadJSON(localStorage, relativeDatesKey, false);
-const quietKey = "tasknebula.quiet-hours";
-let quietOn = loadJSON(localStorage, quietKey, false);
-const collapsedLanesKey = "tasknebula.collapsed-lanes.v1";
-const collapsedLanes = new Set(loadJSON(localStorage, collapsedLanesKey, []));
 function rememberLaneCollapse(name, collapsed) {
   if (collapsed) {
     collapsedLanes.add(name);
@@ -9573,23 +10084,9 @@ function rememberLaneCollapse(name, collapsed) {
   }
   saveJSON(localStorage, collapsedLanesKey, [...collapsedLanes]);
 }
-const quietStartKey = "tasknebula.quiet-start";
-const QUIET_STARTS = [18, 20, 22];
-let quietStart = Number(loadJSON(localStorage, quietStartKey, 22));
 if (!QUIET_STARTS.includes(quietStart)) {
   quietStart = 22;
 }
-
-const themeCfgKey = "tasknebula.theme-cfg";
-let themeCfg = loadJSON(localStorage, themeCfgKey, {
-  accent: 0,
-  radius: 2,
-  speed: 1,
-  accentCustom: "",
-  autoByHour: false,
-});
-const boardThemesKey = "tasknebula.board-themes.v1";
-let boardThemes = loadJSON(localStorage, boardThemesKey, {});
 function effectiveThemeCfg() {
   return { ...themeCfg, ...(loadBoardTheme(boardThemes, boardId) || {}) };
 }
@@ -9630,15 +10127,6 @@ document.addEventListener("animationstart", (event) => {
     .getAnimations?.()
     .forEach((animation) => animation.updatePlaybackRate(speed));
 });
-
-const scoresKey = "tasknebula.game-scores.v1";
-let gameScores = loadJSON(localStorage, scoresKey, {});
-let arcadeMuted = false;
-let practiceMode = false;
-
-const fontKey = "tasknebula.font-scale";
-const fontScales = [1, 1.12, 1.25];
-let fontScaleIndex = 0;
 try {
   const savedScale = Number(localStorage.getItem(fontKey));
   if (fontScales.includes(savedScale)) {
@@ -9662,7 +10150,6 @@ function cycleFontScale() {
   announce("Text size " + Math.round(fontScales[fontScaleIndex] * 100) + "%");
 }
 applyFontScale();
-
 function renderHeatmap() {
   const heat = document.querySelector("#streak-heatmap");
   if (!heat) {
@@ -9693,7 +10180,6 @@ function renderHeatmap() {
   }
 }
 renderHeatmap();
-
 function recordCompletionDay() {
   const day = localDay();
   if (streak.day !== day) {
@@ -9718,14 +10204,9 @@ function recordCompletionDay() {
   renderHeatmap();
   displayStreak();
 }
-
 displayStreak();
 window.addEventListener("focus", displayStreak);
 setInterval(displayStreak, 60000);
-
-const partyColors = ["#68faff", "#ff77bb", "#ffd75c", "#ac83ff", "#81ffb4"];
-const caretRuler = document.createElement("canvas").getContext("2d");
-
 function addTypingSparks(field, powered) {
   const bounds = field.getBoundingClientRect();
   const style = getComputedStyle(field);
@@ -9764,8 +10245,6 @@ function addTypingSparks(field, powered) {
     ).onfinish = () => spark.remove();
   }
 }
-
-let lastCombo = 0;
 for (const field of [input, editName]) {
   const meter =
     field === input
@@ -9808,7 +10287,6 @@ for (const field of [input, editName]) {
   field.addEventListener("blur", resetCombo);
   field.form.addEventListener("submit", resetCombo);
 }
-
 function launchConfetti(show) {
   if (!isEnabled(flags, "confetti") || confettiLevel === 0) {
     return;
@@ -9922,7 +10400,6 @@ function launchConfetti(show) {
   }
   requestAnimationFrame(draw);
 }
-
 function celebrateCompletion() {
   if (reducedMotion.matches) {
     return;
@@ -9950,25 +10427,11 @@ function celebrateCompletion() {
 
   launchConfetti(show);
 }
-
-const soundToggle = document.querySelector("#sound-toggle");
-const soundKey = KEYS.sound;
-let soundEnabled = true;
 try {
   soundEnabled = localStorage.getItem(soundKey) !== "muted";
 } catch {
   // The toggle still works for this visit.
 }
-let audioContext;
-const melodies = {
-  add: [440, 660],
-  move: [540, 430],
-  complete: [523, 659, 784, 1047],
-  scanner: [1660, 1660],
-  hotline: [440, 480, 440, 480, 440, 480],
-  purchase: [784, 988, 1568],
-};
-
 async function soundContext() {
   if (!soundEnabled || !window.AudioContext) {
     return;
@@ -9985,7 +10448,6 @@ async function soundContext() {
     return;
   }
 }
-
 function playNote(
   output,
   time,
@@ -10014,7 +10476,6 @@ function playNote(
     volume.disconnect();
   };
 }
-
 async function playCue(name) {
   if (arcadeMuted || (quietOn && quietHours(new Date(), quietStart, 8))) {
     return;
@@ -10028,31 +10489,6 @@ async function playCue(name) {
     playNote(context.destination, start + index * 0.065, frequency);
   }
 }
-
-const dropScores = {
-  Common: {
-    notes: [392, 523, 784],
-    wave: "triangle",
-    beat: 0.09,
-    tail: 0.28,
-  },
-  Rare: {
-    notes: [494, 622, 740, 988, 1245],
-    wave: "sine",
-    beat: 0.083,
-    tail: 0.62,
-  },
-  Legendary: {
-    notes: [392, 523, 659, 784, 1047, 1319, 1568],
-    wave: "triangle",
-    beat: 0.093,
-    tail: 0.9,
-    bass: 98,
-  },
-};
-
-let capsuleOutput;
-let capsuleSequence = 0;
 function stopCapsuleSound() {
   capsuleSequence++;
   if (capsuleOutput) {
@@ -10060,7 +10496,6 @@ function stopCapsuleSound() {
     capsuleOutput = null;
   }
 }
-
 async function playCapsuleSound(tier, windup) {
   stopCapsuleSound();
   const sequence = capsuleSequence;
@@ -10120,7 +10555,6 @@ async function playCapsuleSound(tier, windup) {
     playNote(output, finale, 1568, { duration: 1.2, level: 0.13 });
   }
 }
-
 function updateSoundToggle() {
   soundToggle.textContent = soundEnabled ? "🔊 Sound on" : "🔇 Sound off";
   soundToggle.setAttribute("aria-pressed", soundEnabled);
@@ -10141,7 +10575,6 @@ soundToggle.onclick = () => {
   }
 };
 updateSoundToggle();
-
 function moveTask(task, category) {
   if (task.category !== category) {
     playCue("move");
@@ -10153,10 +10586,6 @@ function moveTask(task, category) {
   render();
   taskRows.get(task)?.querySelector(".bucket").focus();
 }
-
-const taskRows = new Map();
-const rowTasks = new Map();
-const lanes = new Map();
 for (const bucket of buckets) {
   const lane = document.createElement("div");
   lane.className = "lane";
@@ -10192,9 +10621,6 @@ for (const bucket of buckets) {
     }
   };
 }
-const statusLaneNames = STATUS_LANES;
-const dynamicLaneNames = new Set();
-let hideEmpty = false;
 function ensureLane(name) {
   if (!lanes.has(name)) {
     const lane = document.createElement("div");
@@ -10341,8 +10767,6 @@ document.querySelector("#edit-task").onsubmit = (event) => {
     taskRows.get(editingTask)?.querySelector(".edit") || searchBox;
   focusTarget.focus();
 };
-const searchHistoryKey = "tasknebula.search-history.v1";
-let searchHistory = loadJSON(localStorage, searchHistoryKey, []);
 searchBox.oninput = () => {
   if (searchBox.value.trim().length >= 2) {
     searchHistory = pushQueryHistory(searchHistory, searchBox.value);
@@ -10350,11 +10774,6 @@ searchBox.oninput = () => {
   }
   render();
 };
-
-const service = document.querySelector("#task-service");
-const serviceContent = document.querySelector("#service-content");
-const serviceActions = document.querySelector("#service-actions");
-
 function openService(channel, title, copy) {
   document.querySelector("#service-channel").textContent = channel;
   document.querySelector("#service-title").textContent = title;
@@ -10364,7 +10783,6 @@ function openService(channel, title, copy) {
     service.showModal();
   }
 }
-
 function serviceButton(label, action, primary = false) {
   const button = document.createElement("button");
   button.className = primary ? "action" : "secondary";
@@ -10373,17 +10791,14 @@ function serviceButton(label, action, primary = false) {
   serviceActions.append(button);
   return button;
 }
-
 function closeService() {
   service.close();
 }
-
 service.addEventListener("close", () => {
   focusDialogOpen = false;
   stopFocusTimer();
   stopMeetingTimer();
 });
-
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && focusState.running) {
     focusState = { ...focusState, running: false };
@@ -10391,8 +10806,6 @@ document.addEventListener("visibilitychange", () => {
     announce("Focus timer paused (tab hidden).");
   }
 });
-
-const returnsByBoard = new Map();
 function returnsLedger() {
   const key = boardKey();
   if (!returnsByBoard.has(key)) {
@@ -10406,7 +10819,6 @@ function returnsLedger() {
   }
   return returnsByBoard.get(key);
 }
-
 function saveReturns() {
   try {
     localStorage.setItem(
@@ -10417,7 +10829,6 @@ function saveReturns() {
     document.querySelector("#storage").textContent = "Local save unavailable";
   }
 }
-
 function locateTask(task) {
   closeService();
   searchBox.value = "";
@@ -10426,7 +10837,6 @@ function locateTask(task) {
   row.scrollIntoView({ block: "center", behavior: "instant" });
   row.querySelector("input").focus({ preventScroll: true });
 }
-
 function restoreReturn(entry) {
   const ledger = returnsLedger();
   const existing = tasks.find((task) => task.id === entry.task.id);
@@ -10439,7 +10849,6 @@ function restoreReturn(entry) {
   saveReturns();
   locateTask(existing || entry.task);
 }
-
 function hotline(entry) {
   playCue("hotline");
   openService(
@@ -10450,7 +10859,6 @@ function hotline(entry) {
   serviceButton("Restore task", () => restoreReturn(entry), true);
   serviceButton("Hang up", closeService);
 }
-
 function editTask(task) {
   editingTask = task;
   editName.value = task.title;
@@ -10481,7 +10889,6 @@ function editTask(task) {
   editor.showModal();
   editName.focus();
 }
-
 function brenda() {
   openService(
     "☎ Operator 01",
@@ -10532,7 +10939,6 @@ function brenda() {
   }
   serviceButton("Hang up", closeService);
 }
-
 document.querySelector("#call-support").onclick = () => {
   playCue("hotline");
   openService(
@@ -10557,7 +10963,6 @@ document.querySelector("#call-support").onclick = () => {
   serviceButton("0 · Operator", brenda);
   serviceButton("Hang up", closeService);
 };
-
 document.querySelector("#board-weather").onclick = () => {
   const open = tasks.filter((task) => !task.done);
   const today = localDay();
@@ -10617,7 +11022,6 @@ document.querySelector("#board-weather").onclick = () => {
   }
   serviceButton("Back to the board", closeService);
 };
-
 document.querySelector("#claw-machine").onclick = () => {
   const prizes = tasks.filter((task) => !task.done);
   openService(
@@ -10672,7 +11076,6 @@ document.querySelector("#claw-machine").onclick = () => {
   }
   serviceButton("Leave machine", closeService);
 };
-
 function priceCheck(task) {
   playCue("scanner");
   const page =
@@ -10707,7 +11110,6 @@ function priceCheck(task) {
   );
   serviceButton("Cancel page", closeService);
 }
-
 function rollCredits() {
   openService("TN-TV · End of transmission", "Closing credits", "");
   const roll = document.createElement("div");
@@ -10733,7 +11135,6 @@ function rollCredits() {
   serviceContent.append(roll);
   serviceButton("Back to the board", closeService, true);
 }
-
 function negotiate(task) {
   const tomorrow = dateOffset(1);
   const counter = dateOffset(2);
@@ -10766,7 +11167,6 @@ function negotiate(task) {
   }
   serviceButton("Cancel", closeService);
 }
-
 function watchReplay(task) {
   openService(
     "▶ TN Sports · Quarter speed",
@@ -10793,7 +11193,6 @@ function watchReplay(task) {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
 function printReceipt() {
   const slip = document.createElement("div");
   slip.className = "till-slip";
@@ -10812,7 +11211,6 @@ function printReceipt() {
   slip.append("TASKNEBULA • REGISTER 04", items, savings, coupon);
   serviceContent.append(slip);
 }
-
 function completionOffer(task) {
   const allDone = tasks.every((item) => item.done);
   openService(
@@ -10846,7 +11244,6 @@ function completionOffer(task) {
     serviceActions.querySelector("button").focus();
   });
 }
-
 function render() {
   updateChannel();
   taskRows.clear();
@@ -11558,7 +11955,6 @@ function render() {
     : messages[filter];
   renderDetail();
 }
-
 function focusRow(position) {
   const cards = list.querySelectorAll(".task");
   const next = cards[Math.min(position, cards.length - 1)];
@@ -11567,110 +11963,6 @@ function focusRow(position) {
     : tabs.querySelector("[aria-pressed=true]");
   target.focus();
 }
-
-const surpriseTasks = [
-  "Fix the spreadsheet that lists all our spreadsheets",
-  "Mark the banana urgent before it develops freckles",
-  "Give the smoke alarm a deadline for its next chirp",
-  "Fix the haunted pivot table by complimenting column B",
-  "Assign an urgent chaperone to the reply-all button",
-  "Move today's existential crisis to a smaller room",
-  "Fix the printer by introducing it to a younger printer",
-  "Write an urgent incident report about the missing good spoon",
-  "Set a deadline for choosing a new deadline",
-  "Fix the typo on the Employee of the Moth plaque",
-  "Tell the urgent potato its ticket has been escalated",
-  "Fix the chair that applauds whenever anyone stands",
-  "Put an urgent sticky note on the sticky note shortage",
-  "Decide today which panic belongs on the shared calendar",
-  "Fix the fridge light's work-life balance",
-  "Get the emergency backup kazoo tuned today",
-  "Fix the progress bar stuck at spiritually complete",
-  "Tell the cactus its growth review is today",
-  "Fix the office clock's commitment to yesterday",
-  "Declare an urgent truce between the two thermostats",
-  "Ship a patch that makes the kettle say finally",
-  "Build a tiny stage for the quarterly stapler keynote",
-  "Deploy the emotional support loading spinner",
-  "Launch the beta version of Thursday",
-  "Release the meeting minutes as a concept album",
-  "Build a velvet rope around the premium biscuits",
-  "Ship the office fern its first royalty cheque",
-  "Code a dark mode for the inside of the cupboard",
-  "Launch a podcast with the microwave beep",
-  "Release the director's cut of the lunch menu",
-  "Build a cardboard charging dock for one grape",
-  "Ship a firmware update to the motivational poster",
-  "Deploy a second mascot to supervise the first mascot",
-  "Launch a waiting list for the shorter waiting list",
-  "Build a trophy for opening the right tab first try",
-  "Release a patch note explaining why the rug moved",
-  "Ship one artisanal pixel to the design department",
-  "Build a tiny drawbridge over the keyboard crumbs",
-  "Deploy a screensaver that looks busy on my behalf",
-  "Launch a loyalty programme for people who leave early",
-  "Wash the mug that now qualifies as a terrarium",
-  "Buy one ceremonial lime for the department",
-  "Clean the drawer marked miscellaneous cables of destiny",
-  "Do the laundry before the socks elect a mayor",
-  "Cook the noodles according to the terms of service",
-  "Buy googly eyes for the office hole punch",
-  "Wash the spoon from the great yoghurt incident",
-  "Clean the whiteboard without disturbing the ancient prophecy",
-  "Buy a smaller basket to organise the basket collection",
-  "Give the grocery list a season finale",
-  "Clean the toaster's crumb archive",
-  "Wash the reusable bag full of other reusable bags",
-  "Buy milk with a more ambitious personal brand",
-  "Cook a potato shaped like the company logo",
-  "Clean the shelf reserved for future shelf organisers",
-  "Fold the laundry into legally distinct rectangles",
-  "Buy the fancy dish soap and expense it to morale",
-  "Wash the fruit bowl's single decorative pebble",
-  "Clean the crumbs out of the executive crumb tray",
-  "Buy a label maker label for the label maker",
-  "Email the pigeon our revised flight policy",
-  "Schedule a meeting to retire the meeting about chairs",
-  "Reply to the calendar invite with a weather forecast",
-  "Invoice the cat for premium sunbeam access",
-  "Call the hold music hotline to request an encore",
-  "Email the team a smaller photo of the big sandwich",
-  "Circle back with the boomerang procurement team",
-  "Invite the mute button to its own exit meeting",
-  "Reply to the fridge magnet's passive-aggressive memo",
-  "Send an invoice for thinking about the invoice",
-  "Call a meeting to choose the official meeting biscuit",
-  "Email the moon about its inconsistent office hours",
-  "Clear the inbox down to one load-bearing newsletter",
-  "Reply to the survey asking how surveys make you feel",
-  "Call the lift and congratulate it on moving up",
-  "Email a permission slip for wearing the big headphones",
-  "Draft a meeting agenda entirely in bird noises",
-  "Send the inbox a postcard from annual leave",
-  "Invoice the vending machine for swallowing my afternoon",
-  "Circle back once more for the little dotted line",
-  "Give the spare key a mysterious backstory",
-  "Rank the clouds by their potential as office furniture",
-  "Rename the Wi-Fi after its greatest fear",
-  "Teach the houseplant the difference between debit and credit",
-  "Measure the hallway in units of baguette",
-  "Write a heartfelt endorsement for the undo button",
-  "Award the stapler a blue belt in paperwork",
-  "Pick a walk-on song for opening the curtains",
-  "Count how many pens are secretly one pen",
-  "Put a miniature graduation cap on the last teabag",
-  "Draw a floor plan of the dream you barely remember",
-  "Appoint a vice president of turning things sideways",
-  "Give every browser tab a horse racing name",
-  "Audit the vibes under the sofa cushion",
-  "Write a haiku about a mildly warm charger",
-  "Find a tasteful frame for the parking receipt",
-  "Ask the mirror to sign a mutual reflection agreement",
-  "Coach the rubber duck through its impostor syndrome",
-  "Name a constellation after the holes in the colander",
-  "Issue a press release confirming the existence of soup",
-];
-
 function flyIn(row, source) {
   const target = row.getBoundingClientRect();
   const origin = source.getBoundingClientRect();
@@ -11757,14 +12049,12 @@ function addTask(title, source) {
   announce("Added task “" + title + "”");
   flyIn(taskRows.get(task), source);
 }
-
 document.querySelector("#surprise-task").addEventListener("click", (event) => {
   const existingTitles = new Set(tasks.map((task) => task.title));
   const remaining = surpriseTasks.filter((title) => !existingTitles.has(title));
   const pool = remaining.length ? remaining : surpriseTasks;
   addTask(pool[Math.floor(Math.random() * pool.length)], event.currentTarget);
 });
-
 input.form.onsubmit = (event) => {
   event.preventDefault();
   const title = input.value.trim();
@@ -11777,7 +12067,6 @@ input.form.onsubmit = (event) => {
   input.value = "";
   input.focus();
 };
-
 for (const tab of tabs.children) {
   tab.onclick = () => {
     filter = tab.dataset.filter;
@@ -11788,9 +12077,6 @@ for (const tab of tabs.children) {
     render();
   };
 }
-const voiceButton = document.querySelector("#voice-add");
-const SpeechRecognitionCtor =
-  window.SpeechRecognition || window.webkitSpeechRecognition;
 if (!SpeechRecognitionCtor) {
   voiceButton.hidden = true;
 } else {
@@ -11808,8 +12094,6 @@ if (!SpeechRecognitionCtor) {
     recognition.start();
   };
 }
-const sortSelect = document.querySelector("#task-sort");
-const groupSelect = document.querySelector("#group-mode");
 if (groupSelect) {
   groupSelect.onchange = () => {
     groupMode = groupSelect.value;
@@ -11817,7 +12101,6 @@ if (groupSelect) {
     announce("Grouped by " + groupMode + ".");
   };
 }
-const hideEmptyBox = document.querySelector("#hide-empty");
 if (hideEmptyBox) {
   hideEmptyBox.onchange = () => {
     hideEmpty = hideEmptyBox.checked;
@@ -11857,14 +12140,12 @@ if (groupSelect) {
   groupSelect.value = groupMode;
 }
 spawnRecurringTemplates();
-const hashMatch = /^#task-(.+)$/.exec(location.hash);
 if (hashMatch) {
   const linked = tasks.find((task) => task.id === hashMatch[1]);
   if (linked) {
     locateTask(linked);
   }
 }
-const quickAdd = params.get("add");
 if (quickAdd) {
   addTask(quickAdd, input);
   const cleanUrl =
@@ -11872,39 +12153,21 @@ if (quickAdd) {
     (boardId ? "?board=" + encodeURIComponent(boardId) : "");
   history.replaceState(null, "", cleanUrl);
 }
-const snapshotsKey = "tasknebula.snapshots.v1";
-let snapshots = loadJSON(localStorage, snapshotsKey, []);
 snapshots = pushSnapshot(snapshots, boardSnapshot(tasks, localDay()));
 saveJSON(localStorage, snapshotsKey, snapshots);
 applyLocale();
 applyComfort();
 applySplit();
 lockScreen();
-
-const lastBackupKey = KEYS.lastBackup;
-const lastBackup = Number(loadJSON(localStorage, lastBackupKey, 0));
 if (!lastBackup || Date.now() - lastBackup > 86400000) {
   exportBackup();
   saveJSON(localStorage, lastBackupKey, Date.now());
 }
-
-const lastLoginKey = KEYS.lastLogin;
-const lastLogin = loadJSON(localStorage, lastLoginKey, "");
-const todayLogin = localDay();
 if (lastLogin !== todayLogin) {
   saveJSON(localStorage, lastLoginKey, todayLogin);
   awardCoins(10);
   announce("☀️ Daily login bonus: +10 coins");
 }
-
-const palette = document.querySelector("#palette");
-const paletteInput = document.querySelector("#palette-input");
-const paletteList = document.querySelector("#palette-list");
-const importFile = document.querySelector("#import-file");
-let paletteIndex = 0;
-const commandHistoryKey = "tasknebula.command-history.v1";
-let commandHistory = loadJSON(localStorage, commandHistoryKey, []);
-
 function exportBackup() {
   const data = collectBackup(localStorage);
   const blob = new Blob([JSON.stringify(data, null, 2)], {
@@ -11918,7 +12181,6 @@ function exportBackup() {
   URL.revokeObjectURL(url);
   announce("Backup exported.");
 }
-
 importFile.onchange = () => {
   const file = importFile.files[0];
   importFile.value = "";
@@ -11953,7 +12215,6 @@ importFile.onchange = () => {
   };
   reader.readAsText(file);
 };
-
 function resetBoard() {
   if (
     !window.confirm(
@@ -11974,7 +12235,6 @@ function resetBoard() {
   }
   location.reload();
 }
-
 function exportMarkdown() {
   const lines = tasks.map(
     (task) =>
@@ -11997,7 +12257,6 @@ function exportMarkdown() {
   URL.revokeObjectURL(url);
   announce("Tasks exported as Markdown.");
 }
-
 function importMarkdown() {
   const picker = document.createElement("input");
   picker.type = "file";
@@ -12037,7 +12296,6 @@ function importMarkdown() {
   };
   picker.click();
 }
-
 function longestStreak() {
   const days = [...doneDays].sort();
   let best = 0;
@@ -12050,7 +12308,6 @@ function longestStreak() {
   }
   return best;
 }
-
 function careerStats() {
   const shipped = tasks.filter((task) => task.done).length;
   openService(
@@ -12082,14 +12339,12 @@ function careerStats() {
   serviceContent.append(list);
   serviceButton("Back to the board", closeService, true);
 }
-
 function toggleFocusMode() {
   const on = document.body.classList.toggle("focus-mode");
   announce(
     on ? "Focus mode on. Ctrl+K opens the palette to exit." : "Focus mode off.",
   );
 }
-
 function clearShipped() {
   const shipped = tasks.filter((task) => task.done);
   if (!shipped.length) {
@@ -12115,21 +12370,16 @@ function clearShipped() {
     "Cleared " + shipped.length + " shipped tasks. Ctrl+Z restores the latest.",
   );
 }
-
-const notifyKey = "tasknebula.notified.v1";
-let notified = [];
 try {
   notified = JSON.parse(localStorage.getItem(notifyKey)) || [];
 } catch {
   notified = [];
 }
-let remindersEnabled = false;
 try {
   remindersEnabled = localStorage.getItem("tasknebula.reminders") === "on";
 } catch {
   remindersEnabled = false;
 }
-
 function checkDueReminders() {
   if (
     !remindersEnabled ||
@@ -12164,7 +12414,6 @@ function checkDueReminders() {
     });
   }
 }
-
 function toggleReminders() {
   if (!("Notification" in window)) {
     announce("Notifications are not available in this browser.");
@@ -12199,9 +12448,6 @@ setInterval(checkDueReminders, 60000);
 if (remindersEnabled) {
   checkDueReminders();
 }
-
-const digestKey = "tasknebula.digest.v1";
-let lastDigest = "";
 try {
   lastDigest = localStorage.getItem(digestKey) || "";
 } catch {
@@ -12250,9 +12496,6 @@ function maybeDigest() {
   );
 }
 setInterval(maybeDigest, 60000);
-
-const achieveKey = "tasknebula.achievements.v1";
-let achievements = [];
 try {
   achievements = JSON.parse(localStorage.getItem(achieveKey)) || [];
 } catch {
@@ -12319,9 +12562,6 @@ function checkAchievements() {
     }
   }
 }
-
-const pomodoroChip = document.querySelector("#pomodoro-chip");
-let pomodoroTimer = null;
 function stopPomodoro() {
   if (pomodoroTimer) {
     clearInterval(pomodoroTimer);
@@ -12368,7 +12608,6 @@ function startPomodoro() {
   pomodoroTimer = setInterval(tick, 1000);
   pomodoroChip.onclick = () => stopPomodoro();
 }
-
 function weeklyReport() {
   openService(
     "TN-Analytics · Weekly wrap",
@@ -12395,7 +12634,6 @@ function weeklyReport() {
   serviceContent.append(summary, list);
   serviceButton("Back to the board", closeService, true);
 }
-
 function rescheduleOverdue() {
   const today = localDay();
   const overdue = tasks.filter(
@@ -12413,7 +12651,6 @@ function rescheduleOverdue() {
   render();
   announce("Pushed " + overdue.length + " overdue task(s) to tomorrow.");
 }
-
 function completeOnDeck() {
   const pending = tasks.filter((task) => !task.done);
   if (!pending.length) {
@@ -12450,7 +12687,6 @@ function completeOnDeck() {
   render();
   announce("Shipped " + pending.length + " tasks · +" + gained + " XP");
 }
-
 function openComments(task) {
   openService("💬 Task channel", "Comments on “" + task.title + "”", "");
   if (task.comments && task.comments.length) {
@@ -12491,7 +12727,6 @@ function openComments(task) {
   );
   serviceButton("Back to the board", closeService);
 }
-
 function downloadBlob(text, filename, type) {
   const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
@@ -12501,12 +12736,10 @@ function downloadBlob(text, filename, type) {
   link.click();
   URL.revokeObjectURL(url);
 }
-
 function exportCsv() {
   downloadBlob(toCsvRows(tasks), "tasknebula-tasks.csv", "text/csv");
   announce("Tasks exported as CSV.");
 }
-
 function exportViewCsv() {
   const query = searchBox.value.trim().toLowerCase();
   const today = localDay();
@@ -12517,7 +12750,6 @@ function exportViewCsv() {
   downloadBlob(toCsvRows(visible), "tasknebula-view.csv", "text/csv");
   announce("Exported " + visible.length + " visible task(s) as CSV.");
 }
-
 function exportIcal() {
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//TaskNebula//EN"];
   for (const task of tasks) {
@@ -12536,7 +12768,6 @@ function exportIcal() {
   downloadBlob(lines.join("\r\n"), "tasknebula.ics", "text/calendar");
   announce("Due tasks exported as iCal.");
 }
-
 function importCsv() {
   const picker = document.createElement("input");
   picker.type = "file";
@@ -12577,9 +12808,6 @@ function importCsv() {
   };
   picker.click();
 }
-
-const viewsKey = "tasknebula.views.v1";
-let views = [];
 try {
   views = JSON.parse(localStorage.getItem(viewsKey)) || [];
 } catch {
@@ -12615,7 +12843,6 @@ function applyView(view) {
   render();
   announce("View “" + view.name + "” applied.");
 }
-
 function timesheet() {
   const timed = tasks
     .map((task) => ({
@@ -12654,7 +12881,6 @@ function timesheet() {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
 function startReaction() {
   const cabinet = document.querySelector("#arcade-machine");
   const board = cabinet.querySelector("#puzzle-board");
@@ -12714,7 +12940,6 @@ function startReaction() {
     }
   };
 }
-
 function calendarView() {
   const now = new Date();
   const year = now.getFullYear();
@@ -12763,7 +12988,6 @@ function calendarView() {
   serviceContent.append(grid);
   serviceButton("Back to the board", closeService, true);
 }
-
 async function shareBoard() {
   const url = location.href.split("#")[0] + "#workspace";
   const pending = tasks.filter((task) => !task.done).length;
@@ -12783,11 +13007,6 @@ async function shareBoard() {
     announce("Copy the address-bar link to share the board.");
   }
 }
-
-const presenceEl = document.querySelector("#presence");
-const myPresenceId = taskId();
-const peers = new Map();
-let presenceChannel = null;
 try {
   presenceChannel = new BroadcastChannel("tasknebula-presence");
   presenceChannel.onmessage = (event) => {
@@ -12832,7 +13051,6 @@ setInterval(() => {
     }
   }
 }, 1000);
-
 function toggleGroupMode() {
   groupMode =
     GROUP_MODES[(GROUP_MODES.indexOf(groupMode) + 1) % GROUP_MODES.length];
@@ -12843,16 +13061,6 @@ function toggleGroupMode() {
   render();
   announce("Grouped by " + groupMode + ".");
 }
-
-const appearanceKey = "tasknebula.appearance";
-const appearances = [
-  "default",
-  "light",
-  "high-contrast",
-  "colorblind-safe",
-  "auto",
-];
-let appearanceIndex = 0;
 try {
   const savedAppearance = localStorage.getItem(appearanceKey);
   if (appearances.includes(savedAppearance)) {
@@ -12874,7 +13082,6 @@ function applyAppearance() {
     document.body.dataset.appearance = name;
   }
 }
-const schemeQuery = window.matchMedia?.("(prefers-color-scheme: light)");
 schemeQuery?.addEventListener?.("change", () => {
   if (appearances[appearanceIndex] === "auto") {
     applyAppearance();
@@ -12891,8 +13098,6 @@ function cycleAppearance() {
   announce("Appearance: " + appearances[appearanceIndex]);
 }
 applyAppearance();
-
-const onboardKey = "tasknebula.onboarded.v1";
 function onboardingTour() {
   openService(
     "📺 Welcome to TN-TV",
@@ -12912,7 +13117,6 @@ function onboardingTour() {
     true,
   );
 }
-let onboarded = false;
 try {
   onboarded = Boolean(localStorage.getItem(onboardKey));
 } catch {
@@ -12921,7 +13125,6 @@ try {
 if (!onboarded) {
   onboardingTour();
 }
-
 function deepAnalytics() {
   const today = localDay();
   const bucketCounts = {};
@@ -12997,7 +13200,6 @@ function deepAnalytics() {
   serviceContent.append(list);
   serviceButton("Back to the board", closeService, true);
 }
-
 function statsCard() {
   const canvas = document.createElement("canvas");
   canvas.width = 800;
@@ -13038,7 +13240,6 @@ function statsCard() {
     announce("Stat card exported.");
   });
 }
-
 function capsuleIntel() {
   openService(
     "🎰 Reef Intel",
@@ -13116,12 +13317,6 @@ function capsuleIntel() {
   }
   serviceButton("Back to the reef", closeService, true);
 }
-
-const chatToggle = document.querySelector("#chat-toggle");
-const chatBox = document.querySelector("#board-chat");
-const chatLogEl = document.querySelector("#chat-log");
-const chatForm = document.querySelector("#chat-form");
-const chatInput = document.querySelector("#chat-input");
 function renderChat() {
   chatLogEl.replaceChildren();
   const voter = (player && player.name) || "anon";
@@ -13199,12 +13394,10 @@ chatForm.onsubmit = (event) => {
   invite.click();
 };
 renderChat();
-
 document.querySelector("#chat-stamp").onclick = () => {
   chatInput.value = randomStamp();
   chatInput.focus();
 };
-
 function newPoll() {
   openService(
     "🗳 Polling station",
@@ -13250,7 +13443,6 @@ function newPoll() {
   );
   serviceButton("Cancel", closeService);
 }
-
 function forkSnapshot() {
   if (!readOnly) {
     return;
@@ -13267,7 +13459,6 @@ function forkSnapshot() {
   render();
   announce("Forked into an editable board.");
 }
-
 function shop() {
   openService(
     "🛒 TN-Mart",
@@ -13301,7 +13492,6 @@ function shop() {
   );
   serviceButton("Back to the board", closeService, true);
 }
-
 function luckyWheel() {
   const roll = Math.random();
   let reward;
@@ -13321,7 +13511,6 @@ function luckyWheel() {
   serviceButton("Back to the board", closeService, true);
   announce("Lucky wheel: " + reward);
 }
-
 function tenPull() {
   updateClub(() => {
     const result = document.querySelector("#pull-result");
@@ -13376,7 +13565,6 @@ function tenPull() {
     serviceButton("Back to the reef", closeService, true);
   });
 }
-
 function taskDetails(task) {
   const today = localDay();
   const age = Math.round(
@@ -13422,7 +13610,6 @@ function taskDetails(task) {
   });
   serviceButton("Back to the board", closeService, true);
 }
-
 function trashView() {
   const ledger = returnsLedger().filter(
     (entry) => !tasks.some((task) => task.id === entry.task.id),
@@ -13469,42 +13656,6 @@ function trashView() {
   });
   serviceButton("Back to the board", closeService, true);
 }
-
-const starterTemplates = {
-  "Moving house": [
-    "Pack the kitchen",
-    "Book the van for saturday",
-    "Change address at the bank",
-    "Label 47 boxes",
-    "Return the borrowed ladder",
-    "Cancel the old wifi @2025-12-01",
-  ],
-  "Game jam": [
-    "Pick a cursed theme",
-    "Ship something broken friday",
-    "Add one dolphin",
-    "Write the README nobody reads",
-    "Playtest with the cat",
-    "Deploy at 3am",
-  ],
-  Wedding: [
-    "Book the venue",
-    "Send invites #formal",
-    "Taste three cakes",
-    "Pick a playlist",
-    "Practice the toast",
-    "Charge the camera",
-  ],
-  "Exam week": [
-    "Revise chapter 4",
-    "Sleep once",
-    "Buy coffee in bulk",
-    "Do the past paper friday",
-    "Panic elegantly",
-    "Submit before the deadline",
-  ],
-};
-
 function loadTemplate() {
   const select = document.createElement("select");
   select.setAttribute("aria-label", "Choose a starter template");
@@ -13531,10 +13682,6 @@ function loadTemplate() {
   );
   serviceButton("Cancel", closeService);
 }
-
-let bulkBar;
-
-const quickChips = document.createElement("div");
 quickChips.id = "quick-chips";
 for (const filter of QUICK_FILTERS) {
   const chip = document.createElement("button");
@@ -13550,7 +13697,6 @@ for (const filter of QUICK_FILTERS) {
   };
   quickChips.append(chip);
 }
-const clearChip = document.createElement("button");
 clearChip.type = "button";
 clearChip.className = "chip";
 clearChip.textContent = "✖ Clear";
@@ -13562,7 +13708,6 @@ clearChip.onclick = () => {
 };
 quickChips.append(clearChip);
 list.before(quickChips);
-
 function updateBulkBar() {
   if (!bulkBar) {
     bulkBar = document.createElement("div");
@@ -13591,7 +13736,6 @@ function updateBulkBar() {
   bulkBar.querySelector("#bulk-count").textContent =
     selectedIds.size + " selected";
 }
-
 function bulkAction(action) {
   if (!selectedIds.size) {
     return;
@@ -13660,7 +13804,6 @@ function bulkAction(action) {
   }
   applyBulk(action);
 }
-
 function applyBulk(action, options = {}) {
   const today = localDay();
   const before = new Map(tasks.map((task) => [task.id, task]));
@@ -13697,7 +13840,6 @@ function applyBulk(action, options = {}) {
     result.changed.length + " task(s) " + (BULK_VERBS[action] || action) + ".",
   );
 }
-
 function bulkDialog() {
   openService(
     "☑ Bulk actions",
@@ -13714,7 +13856,6 @@ function bulkDialog() {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
 function graphDialog() {
   const text = renderGraph(tasks);
   openService(
@@ -13752,7 +13893,6 @@ function graphDialog() {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
 function timeReportDialog() {
   const report = timeReport(tasks);
   openService(
@@ -13783,7 +13923,6 @@ function timeReportDialog() {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
 function habitDialog() {
   const today = localDay();
   const stats = habitStats(habits, today);
@@ -13860,7 +13999,6 @@ function habitDialog() {
   );
   serviceButton("Back to the board", closeService);
 }
-
 function tagsDialog() {
   const counts = tagCounts(tasks);
   openService(
@@ -13893,7 +14031,6 @@ function tagsDialog() {
   });
   serviceButton("Back to the board", closeService, true);
 }
-
 function activityDialog() {
   const feed = activityFeed(activity, 60);
   openService(
@@ -13918,7 +14055,6 @@ function activityDialog() {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
 function quickFiltersDialog() {
   openService(
     "⚡ Quick filters",
@@ -13940,14 +14076,12 @@ function quickFiltersDialog() {
   });
   serviceButton("Back to the board", closeService, true);
 }
-
 function stopMeetingTimer() {
   if (meetingTimerId) {
     clearInterval(meetingTimerId);
     meetingTimerId = null;
   }
 }
-
 function meetingDialog() {
   stopMeetingTimer();
   openService(
@@ -14012,7 +14146,6 @@ function meetingDialog() {
   });
   serviceButton("Back to the board", closeService);
 }
-
 async function pasteFromClipboard() {
   try {
     const text = await navigator.clipboard.readText();
@@ -14030,7 +14163,6 @@ async function pasteFromClipboard() {
     announce("Clipboard access denied — paste into the task input instead.");
   }
 }
-
 function moveFocusedTask(delta) {
   const row = document.activeElement?.closest?.(".task");
   const task = row && rowTasks.get(row);
@@ -14051,7 +14183,6 @@ function moveFocusedTask(delta) {
   playCue("move");
   announce("Moved " + (delta < 0 ? "up" : "down") + ".");
 }
-
 function setFocusedDue(days) {
   const row = document.activeElement?.closest?.(".task");
   const task = row && rowTasks.get(row);
@@ -14068,7 +14199,6 @@ function setFocusedDue(days) {
     "Due " + (days === 0 ? "today" : "tomorrow") + ": “" + task.title + "”",
   );
 }
-
 function toggleFocusedFlag(field, icon) {
   const row = document.activeElement?.closest?.(".task");
   const task = row && rowTasks.get(row);
@@ -14083,7 +14213,6 @@ function toggleFocusedFlag(field, icon) {
   render();
   announce((task[field] ? icon + " on: “" : "off: “") + task.title + "”");
 }
-
 function nextActionableCommand() {
   const task = nextActionable(tasks, localDay());
   if (!task) {
@@ -14094,7 +14223,6 @@ function nextActionableCommand() {
   playCue("scanner");
   announce("Next up: “" + task.title + "”");
 }
-
 function focusNextCommand() {
   const task = nextActionable(tasks, localDay());
   if (!task) {
@@ -14105,8 +14233,6 @@ function focusNextCommand() {
   announce("Focusing on “" + task.title + "” — timer up.");
   focusDialog();
 }
-
-let lanesCollapsed = false;
 function toggleAllLanes() {
   lanesCollapsed = !lanesCollapsed;
   for (const lane of document.querySelectorAll(".lane")) {
@@ -14114,7 +14240,6 @@ function toggleAllLanes() {
   }
   announce(lanesCollapsed ? "All lanes collapsed." : "All lanes expanded.");
 }
-
 function searchHistoryDialog() {
   openService(
     "🔍 Recent searches",
@@ -14142,7 +14267,6 @@ function searchHistoryDialog() {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
 function snapshotsDialog() {
   const trend = snapshotTrend(snapshots);
   const week = weeklyDelta(snapshots);
@@ -14190,7 +14314,6 @@ function snapshotsDialog() {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
 function streakDialog() {
   const today = localDay();
   const result = streakWithFreezes(streak, today, freezes);
@@ -14225,7 +14348,6 @@ function streakDialog() {
   serviceContent.append(listEl);
   serviceButton("Back to the board", closeService, true);
 }
-
 function healthDialog() {
   const breakdown = boardHealthBreakdown(tasks, currentStreak(), localDay());
   openService(
@@ -14248,7 +14370,6 @@ function healthDialog() {
   serviceContent.append(listEl);
   serviceButton("Back to the board", closeService, true);
 }
-
 function spawnRecurringTemplates() {
   const result = recurringDue(templates, localDay());
   if (!result.toSpawn.length) {
@@ -14264,7 +14385,6 @@ function spawnRecurringTemplates() {
   }
   announce(result.toSpawn.length + " recurring template(s) spawned.");
 }
-
 function templateManager() {
   const list = listTemplates(templates);
   openService(
@@ -14329,7 +14449,6 @@ function templateManager() {
   );
   serviceButton("Back to the board", closeService);
 }
-
 function smartSuggestions() {
   const today = localDay();
   const overdueCount = tasks.filter(
@@ -14360,21 +14479,18 @@ function smartSuggestions() {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
 function cycleDensity() {
   list.classList.toggle("dense");
   announce(
     list.classList.contains("dense") ? "Compact cards." : "Comfortable cards.",
   );
 }
-
 function toggleRelativeDates() {
   relativeDates = !relativeDates;
   saveJSON(localStorage, relativeDatesKey, relativeDates);
   render();
   announce("Relative due dates " + (relativeDates ? "on." : "off."));
 }
-
 function toggleQuietHours() {
   quietOn = !quietOn;
   saveJSON(localStorage, quietKey, quietOn);
@@ -14384,14 +14500,12 @@ function toggleQuietHours() {
       : "Quiet hours off.",
   );
 }
-
 function cycleQuietStart() {
   quietStart =
     QUIET_STARTS[(QUIET_STARTS.indexOf(quietStart) + 1) % QUIET_STARTS.length];
   saveJSON(localStorage, quietStartKey, quietStart);
   announce("Quiet hours now start at " + quietStart + ":00.");
 }
-
 function showShortcuts() {
   openService(
     "⌨ Keyboard shortcuts",
@@ -14400,7 +14514,6 @@ function showShortcuts() {
   );
   serviceButton("Back to the board", closeService, true);
 }
-
 function focusCopy() {
   return (
     "Phase " +
@@ -14413,7 +14526,6 @@ function focusCopy() {
     (focusState.running ? " · running" : " · paused")
   );
 }
-
 function stopFocusTimer() {
   if (focusTimerId) {
     clearInterval(focusTimerId);
@@ -14423,7 +14535,6 @@ function stopFocusTimer() {
     document.title = baseTitle;
   }
 }
-
 function focusStep() {
   const result = focusTick(focusState);
   focusState = result.state;
@@ -14449,7 +14560,6 @@ function focusStep() {
     serviceContent.textContent = focusCopy();
   }
 }
-
 function focusDialog() {
   stopFocusTimer();
   focusDialogOpen = true;
@@ -14482,7 +14592,6 @@ function focusDialog() {
   });
   serviceButton("Back to the board", closeService);
 }
-
 function customAccentCommand() {
   const active = effectiveThemeCfg();
   const input = window.prompt(
@@ -14505,20 +14614,17 @@ function customAccentCommand() {
       : "Accent reset to palette.",
   );
 }
-
 function saveBoardThemeCommand() {
   boardThemes = saveBoardTheme(boardThemes, boardId, effectiveThemeCfg());
   saveJSON(localStorage, boardThemesKey, boardThemes);
   announce("Theme saved for board " + boardThemeId(boardId) + ".");
 }
-
 function clearBoardThemeCommand() {
   boardThemes = deleteBoardTheme(boardThemes, boardId);
   saveJSON(localStorage, boardThemesKey, boardThemes);
   applyThemeCfg();
   announce("Saved board theme cleared; global theme applies.");
 }
-
 function widgetDialog() {
   openService(
     "👁 Widget visibility",
@@ -14538,7 +14644,6 @@ function widgetDialog() {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
 function arcadeRecords() {
   openService(
     "🏆 Arcade records",
@@ -14561,7 +14666,6 @@ function arcadeRecords() {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
 function dailyChallengeCommand() {
   const challenge = dailyChallenge(localDay());
   const canvasGame = challenge.game === "snake" || challenge.game === "blocks";
@@ -14590,7 +14694,6 @@ function dailyChallengeCommand() {
   }
   serviceButton("Back to the board", closeService);
 }
-
 function capsuleWorkshop() {
   openService(
     "🛠 Capsule workshop",
@@ -14688,7 +14791,6 @@ function capsuleWorkshop() {
   });
   serviceButton("Back to the reef", closeService, true);
 }
-
 function publishSnapshot() {
   const payload = boardId ? { turn, tasks, chat: chatLog } : tasks;
   const bytes = new TextEncoder().encode(JSON.stringify(payload));
@@ -14706,7 +14808,6 @@ function publishSnapshot() {
     announce(url);
   }
 }
-
 function chartsDialog() {
   openService(
     "📊 TN-Analytics · charts",
@@ -14774,7 +14875,6 @@ function chartsDialog() {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
 function importIcs() {
   const picker = document.createElement("input");
   picker.type = "file";
@@ -14814,7 +14914,6 @@ function importIcs() {
   };
   picker.click();
 }
-
 function wrappedDialog() {
   const year = new Date().getFullYear();
   const report = yearInReview({
@@ -14849,7 +14948,6 @@ function wrappedDialog() {
   serviceContent.append(list);
   serviceButton("Back to the board", closeService, true);
 }
-
 function autoArchive(days = 30, silentEmpty = false) {
   const { keep, archived } = partitionArchived(tasks, localDay(), days);
   if (!archived.length) {
@@ -14874,7 +14972,6 @@ function autoArchive(days = 30, silentEmpty = false) {
       "d). Trash can restore them.",
   );
 }
-
 async function storageUsage() {
   let text = "Storage estimate unavailable in this browser.";
   if (navigator.storage?.estimate) {
@@ -14891,7 +14988,6 @@ async function storageUsage() {
   openService("💾 Storage", "Local storage", text);
   serviceButton("Back to the board", closeService, true);
 }
-
 function rageQuit() {
   for (const meter of document.querySelectorAll(".combo-meter")) {
     meter.textContent = "⚡ Typing combo ×0";
@@ -14908,7 +15004,6 @@ function rageQuit() {
   }
   announce("Rage quit. The board remains.");
 }
-
 function habitsView() {
   const habits = tasks.filter((task) => task.repeat && task.repeat !== "none");
   openService(
@@ -14937,7 +15032,6 @@ function habitsView() {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
 function activityLog() {
   openService(
     "🕘 Activity log",
@@ -14954,7 +15048,6 @@ function activityLog() {
   serviceContent.append(list);
   serviceButton("Back to the board", closeService, true);
 }
-
 function showChangelog() {
   openService(
     "📣 What's new in the reef",
@@ -14974,7 +15067,6 @@ function showChangelog() {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
 function blockedList() {
   const blocked = tasks.filter((task) => isBlocked(task, tasks));
   openService(
@@ -14991,7 +15083,6 @@ function blockedList() {
   serviceContent.append(list);
   serviceButton("Back to the board", closeService, true);
 }
-
 function webhookSettings() {
   openService(
     "🪝 Webhook settings",
@@ -15027,7 +15118,6 @@ function webhookSettings() {
   });
   serviceButton("Back to the board", closeService, true);
 }
-
 function prestigeNow() {
   if (!canPrestige(levelFor(xp))) {
     announce(
@@ -15053,7 +15143,6 @@ function prestigeNow() {
       " coins",
   );
 }
-
 function mergeDialog() {
   if (tasks.length < 2) {
     announce("Need at least two tasks to merge");
@@ -15093,7 +15182,6 @@ function mergeDialog() {
   );
   serviceButton("Back to the board", closeService, true);
 }
-
 function historyDialog() {
   openService(
     "🗒 Task history",
@@ -15127,7 +15215,6 @@ function historyDialog() {
   serviceContent.append(list);
   serviceButton("Back to the board", closeService, true);
 }
-
 function privacyDialog() {
   const report = storageReport(localStorage);
   openService(
@@ -15148,7 +15235,6 @@ function privacyDialog() {
   serviceContent.append(table);
   serviceButton("Back to the board", closeService, true);
 }
-
 function mvpDialog() {
   const mvp = mvpCategory(catLedger);
   openService(
@@ -15160,7 +15246,6 @@ function mvpDialog() {
   );
   serviceButton("Back to the board", closeService, true);
 }
-
 function suggestDialog() {
   const suggestion = habitSuggestion(catLedger);
   openService(
@@ -15188,7 +15273,6 @@ function suggestDialog() {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
 function petDialog() {
   const streak = currentStreak();
   const stage = petStage(streak);
@@ -15248,13 +15332,11 @@ function petDialog() {
   });
   serviceButton("Back to the board", closeService);
 }
-
 function horoscopeDialog() {
   const today = dailyHoroscope(new Date());
   openService("🔮 Daily horoscope", today.sign, today.text);
   serviceButton("Back to the board", closeService, true);
 }
-
 function tarotDialog() {
   const card = drawCards(Math.random, 1)[0];
   openService("🃏 Task tarot", card, fortuneFor(card));
@@ -15264,7 +15346,6 @@ function tarotDialog() {
   });
   serviceButton("Back to the board", closeService, true);
 }
-
 function rouletteDialog() {
   const chosen = pickChosenOne(tasks);
   if (!chosen) {
@@ -15287,7 +15368,6 @@ function rouletteDialog() {
   );
   serviceButton("Back to the board", closeService, true);
 }
-
 function reviewDialog() {
   const review = performanceReview({
     shipped: tasks.filter((task) => task.done).length,
@@ -15301,7 +15381,6 @@ function reviewDialog() {
   );
   serviceButton("Back to the board", closeService, true);
 }
-
 function muteBrandsDialog() {
   openService(
     "🚫 Mute ad brands",
@@ -15324,9 +15403,6 @@ function muteBrandsDialog() {
   }
   serviceButton("Back to the board", closeService, true);
 }
-
-const localeKey = KEYS.locale;
-let locale = loadJSON(localStorage, localeKey, "en");
 if (!LOCALES.includes(locale)) {
   locale = "en";
 }
@@ -15339,10 +15415,6 @@ function applyLocale() {
   }
   document.documentElement.lang = locale;
 }
-
-const pinKey = KEYS.pin;
-let pinHash = loadJSON(localStorage, pinKey, "");
-const pinLock = document.querySelector("#pin-lock");
 function lockScreen() {
   if (!pinHash) {
     return;
@@ -15361,7 +15433,6 @@ document.querySelector("#pin-form").onsubmit = (event) => {
     field.value = "";
   }
 };
-
 function pinDialog() {
   openService(
     "🔒 PIN lock",
@@ -15395,7 +15466,6 @@ function pinDialog() {
   });
   serviceButton("Back to the board", closeService, true);
 }
-
 function splitFirstOpen() {
   const task = tasks.find((entry) => !entry.done);
   if (!task) {
@@ -15416,7 +15486,6 @@ function splitFirstOpen() {
   render();
   announce("Split into " + parts.length + " subtasks.");
 }
-
 function maybeCredits() {
   if (
     catLedger.length >= 100 &&
@@ -15431,7 +15500,6 @@ function maybeCredits() {
     serviceButton("Take a bow", closeService, true);
   }
 }
-
 function quoteDialog() {
   openService("💬 Quote of the day", randomQuote(Math.random), "");
   serviceButton("Another one", () => {
@@ -15440,7 +15508,6 @@ function quoteDialog() {
   });
   serviceButton("Back to the board", closeService, true);
 }
-
 function skillTreeDialog() {
   const level = levelFor(xp);
   const branches = skillBranches(level);
@@ -15467,11 +15534,6 @@ function skillTreeDialog() {
   serviceContent.append(list);
   serviceButton("Back to the board", closeService, true);
 }
-
-const moodKey = KEYS.mood;
-let moodLog = loadJSON(localStorage, moodKey, []);
-const totdKey = "tasknebula.totd-salt.v1";
-let totdState = loadJSON(localStorage, totdKey, { day: "", salt: 0 });
 if (totdState.day !== localDay()) {
   totdState = { day: localDay(), salt: 0 };
   saveJSON(localStorage, totdKey, totdState);
@@ -15487,37 +15549,10 @@ function currentTaskOfDay(list, today) {
   }
   return taskOfTheDay(list, today, totdState.salt);
 }
-const petKey = KEYS.petCare;
-let petCare =
-  loadJSON(localStorage, petKey, null) || defaultPetCare(localDay());
 petCare = careDecay(petCare, localDay());
-const baseTitle = document.title;
-let focusState = newFocusState("pomodoro");
-let focusTimerId = null;
-let focusDialogOpen = false;
-const focusSessionsKey = "tasknebula.focus-sessions.v1";
-let focusSessions = Number(loadJSON(localStorage, focusSessionsKey, 0)) || 0;
-const templatesKey = "tasknebula.templates.v1";
-let templates = loadJSON(localStorage, templatesKey, {});
-let selectedIds = new Set();
-const habitsKey = "tasknebula.habits.v1";
-let habits = loadJSON(localStorage, habitsKey, {});
-const meetingNotesKey = "tasknebula.meeting-notes.v1";
-let meetingStartedAt = 0;
-let meetingTimerId = null;
-const energyKey = KEYS.energy;
-const ENERGY_LEVELS = ["low", "medium", "high"];
-let energy = loadJSON(localStorage, energyKey, "medium");
 if (!ENERGY_LEVELS.includes(energy)) {
   energy = "medium";
 }
-
-const NUDGES = [
-  "The reef is quiet. Any task worth shipping?",
-  "Idle hands are the dolphin's workshop.",
-  "Your streak is watching you.",
-  "A capsule pull is free once a day, you know.",
-];
 setInterval(() => {
   if (document.hidden || pinLock.hidden === false) {
     return;
@@ -15527,7 +15562,6 @@ setInterval(() => {
     lastActivityAt = Date.now();
   }
 }, 60000);
-
 function staleDialog() {
   const stale = staleTasks(tasks, localDay());
   openService(
@@ -15544,7 +15578,6 @@ function staleDialog() {
   serviceContent.append(list);
   serviceButton("Back to the board", closeService, true);
 }
-
 function goalsDialog() {
   const stats = { shipped: catLedger.length, streak: currentStreak() };
   const progress = allGoalProgress(stats);
@@ -15571,7 +15604,6 @@ function goalsDialog() {
   serviceContent.append(list);
   serviceButton("Back to the board", closeService, true);
 }
-
 function moodDialog() {
   const trend = moodTrend(moodLog);
   const correlation = moodCorrelation(moodLog, doneDays);
@@ -15601,25 +15633,15 @@ function moodDialog() {
   serviceContent.append(row);
   serviceButton("Back to the board", closeService, true);
 }
-
-const splitKey = KEYS.split;
-let split = loadJSON(localStorage, splitKey, false);
-let detailTaskId = null;
-const detailPane = document.querySelector("#task-detail");
-const detailEmpty = document.querySelector("#task-detail-empty");
-const detailBody = document.querySelector("#task-detail-body");
-
 function applySplit() {
   document.documentElement.dataset.split = split ? "on" : "off";
   detailPane.hidden = !split;
   renderDetail();
 }
-
 function selectForDetail(task) {
   detailTaskId = task.id;
   renderDetail();
 }
-
 function renderDetail() {
   if (!split) {
     return;
@@ -15693,7 +15715,6 @@ function renderDetail() {
     detailBody.append(histTitle, list);
   }
 }
-
 function paletteCommands() {
   const clickTab = (name) => () =>
     tabs.querySelector("[data-filter=" + name + "]").click();
@@ -16383,7 +16404,6 @@ function paletteCommands() {
     },
   ];
 }
-
 function filteredPaletteCommands() {
   const query = paletteInput.value.trim().toLowerCase();
   const all = paletteCommands();
@@ -16395,7 +16415,6 @@ function filteredPaletteCommands() {
   }
   return all.filter((command) => command.label.toLowerCase().includes(query));
 }
-
 function renderPalette() {
   const commands = filteredPaletteCommands();
   paletteIndex = Math.min(paletteIndex, Math.max(commands.length - 1, 0));
@@ -16416,7 +16435,6 @@ function renderPalette() {
     paletteList.append(empty);
   }
 }
-
 function runPaletteCommand(command) {
   commandHistory = [
     command.label,
@@ -16426,7 +16444,6 @@ function runPaletteCommand(command) {
   palette.close();
   command.run();
 }
-
 function openPalette() {
   paletteInput.value = "";
   paletteIndex = 0;
@@ -16436,7 +16453,6 @@ function openPalette() {
   }
   paletteInput.focus();
 }
-
 paletteInput.oninput = () => {
   paletteIndex = 0;
   renderPalette();
@@ -16464,22 +16480,16 @@ paletteInput.onkeydown = (event) => {
   }
 };
 document.querySelector("#palette-close").onclick = () => palette.close();
-
-const doNotPress = document.querySelector("#do-not-press");
 if (doNotPress) {
   doNotPress.onclick = () => {
     announce("You pressed it. The dolphin saw that too.");
     playCue("add");
   };
 }
-
-const konami = createKonamiMatcher();
-let deferredInstall = null;
 window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();
   deferredInstall = event;
 });
-
 function installApp() {
   if (deferredInstall) {
     deferredInstall.prompt();
@@ -16490,7 +16500,6 @@ function installApp() {
     );
   }
 }
-
 document.addEventListener("keydown", (event) => {
   if (konami.push(event.key)) {
     launchConfetti(document.body);
@@ -16626,9 +16635,6 @@ document.addEventListener("keydown", (event) => {
     }
   }
 });
-
-const pitchline = document.querySelector("#pitchline");
-let pitchIndex = 0;
 document.querySelector("#pitch-task").onclick = () => {
   const pending = tasks.filter((task) => !task.done);
   if (!pending.length) {
@@ -16646,10 +16652,6 @@ document.querySelector("#pitch-task").onclick = () => {
     pitches[pitchIndex % pitches.length] + " “" + task.title + ".”";
   pitchIndex++;
 };
-
-const hype = document.querySelector("#hype");
-const crowd = document.querySelector("#crowd");
-const applause = document.querySelector("#applause");
 applause.onclick = () => {
   hype.value = (hype.value % hype.max) + 1;
   const reactions = [
@@ -16672,7 +16674,6 @@ applause.onclick = () => {
     );
   }
 };
-
 function paintProduct(time) {
   const canvas = document.querySelector(".product canvas");
   const ctx = canvas.getContext("2d");
@@ -16715,9 +16716,6 @@ function paintProduct(time) {
   ctx.stroke();
   ctx.restore();
 }
-
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-let frame;
 function animateProduct(time) {
   paintProduct(time);
   if (
@@ -16728,28 +16726,12 @@ function animateProduct(time) {
     frame = requestAnimationFrame(animateProduct);
   }
 }
-
 function refreshProduct() {
   cancelAnimationFrame(frame);
   animateProduct(0);
 }
-
 document.addEventListener("visibilitychange", refreshProduct);
 reducedMotion.addEventListener("change", refreshProduct);
-
-const clubKey = KEYS.club;
-const badges = BADGES;
-const localStationId = makeStationId();
-let club = {
-  stationId: localStationId,
-  inviter: "",
-  referrals: [],
-  tickets: 0,
-  lastPull: "",
-  badges: {},
-  equipped: "",
-};
-
 function loadClub() {
   try {
     const saved = localStorage.getItem(clubKey);
@@ -16760,11 +16742,6 @@ function loadClub() {
     document.querySelector("#storage").textContent = "Local save unavailable";
   }
 }
-
-const reveal = document.querySelector("#capsule-reveal");
-const offer = document.querySelector("#capsule-offer");
-const pullButton = document.querySelector("#pull");
-const premiumOpens = PREMIUM_OPENS;
 function remainingPremiumOpens() {
   if (!club.premium) {
     return 0;
@@ -16824,7 +16801,6 @@ document.querySelector("#get-premium").onclick = () =>
       "Reef Premium active. Three extra opens every day.";
     requestAnimationFrame(() => pullButton.focus({ preventScroll: true }));
   });
-
 function renderClub() {
   document.querySelector("#invite-code").textContent = "TN-" + club.stationId;
   document.querySelector("#return-line").hidden = !club.inviter;
@@ -16889,7 +16865,6 @@ function renderClub() {
     album.append(button);
   }
 }
-
 function updateClub(change) {
   function apply() {
     loadClub();
@@ -16908,7 +16883,6 @@ function updateClub(change) {
   }
   apply();
 }
-
 document.querySelector("#pull").onclick = () =>
   updateClub(() => {
     if (reveal.open) {
@@ -16951,7 +16925,6 @@ document.querySelector("#pull").onclick = () =>
     result.textContent = badge.tier + " drop! " + badge.icon + " " + badge.name;
     showDrop(badge);
   });
-
 document.querySelector("#redeem").onsubmit = (event) => {
   event.preventDefault();
   const field = document.querySelector("#friend-code");
@@ -16991,7 +16964,6 @@ document.querySelector("#redeem").onsubmit = (event) => {
     field.value = "";
   });
 };
-
 for (const copy of document.querySelectorAll("[data-copy]")) {
   copy.onclick = async () => {
     const code = document.getElementById(copy.dataset.copy).textContent;
@@ -17004,7 +16976,6 @@ for (const copy of document.querySelectorAll("[data-copy]")) {
     }
   };
 }
-
 window.addEventListener("storage", (event) => {
   if (event.key === clubKey) {
     loadClub();
@@ -17017,7 +16988,6 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 updateClub();
-let displayedClubDay = localDay();
 setInterval(() => {
   if (displayedClubDay !== localDay()) {
     displayedClubDay = localDay();
@@ -17025,14 +16995,11 @@ setInterval(() => {
     renderClub();
   }
 }, 1000 * 30);
-
-const halo = document.querySelector("#cursor-halo");
 for (const card of document.querySelectorAll(
   ".panel, .broadcast, .deal, figure, .channels button, .metrics > div",
 )) {
   card.classList.add("glow-surface");
 }
-let activeCard;
 function clearGlow() {
   halo.hidden = true;
   if (activeCard) {
@@ -17067,8 +17034,6 @@ window.addEventListener("scroll", clearGlow, {
 });
 window.addEventListener("blur", clearGlow);
 reducedMotion.addEventListener("change", clearGlow);
-const entranceQueue = new Set();
-let entrance;
 function playNextEntrance() {
   if (entrance || reducedMotion.matches) {
     return;
@@ -17099,19 +17064,6 @@ function playNextEntrance() {
     break;
   }
 }
-const entranceObserver = new IntersectionObserver((entries) => {
-  for (const entry of entries) {
-    if (entry.isIntersecting) {
-      entranceQueue.add(entry.target);
-    } else {
-      entranceQueue.delete(entry.target);
-    }
-  }
-  playNextEntrance();
-});
-const revealCards = document.querySelectorAll(
-  ".workspace-highlights,.arcade-counter,.reef-feature,.broadcast,.studio-extras,.integrations,.club,.pitch,.offer,.sponsor-strip,.reviews",
-);
 function configureEntrances() {
   entranceObserver.disconnect();
   entranceQueue.clear();
@@ -17139,18 +17091,11 @@ document.addEventListener("focusin", (event) => {
     card.classList.remove("awaiting-entrance");
   }
 });
-
-let scrollFrame = 0;
-let destination = 0;
-let lastWheelTime = -Infinity;
-let lastDirection = 0;
-let lastStepTime = -Infinity;
 function stopGlide() {
   cancelAnimationFrame(scrollFrame);
   scrollFrame = 0;
   lastWheelTime = -Infinity;
 }
-
 window.addEventListener(
   "wheel",
   (event) => {
@@ -17214,7 +17159,6 @@ document.querySelector("#jump-to-cart").onclick = () => {
   input.focus({ preventScroll: true });
   document.querySelector(".queue").scrollIntoView({ block: "center" });
 };
-
 {
   const cabinet = document.querySelector("#arcade-machine");
   const screen = cabinet.querySelector("canvas");
@@ -18341,208 +18285,6 @@ document.querySelector("#jump-to-cart").onclick = () => {
   });
   window.addEventListener("blur", pause);
 }
-
-const commercials = [
-  {
-    title: "Hot singles in your area",
-    pitch: "Three individually wrapped cheeses are 84°F and getting warmer.",
-    brand: "Curd Radar",
-    cta: "Meet a single",
-    result: "Brie, 29°C, is typing with the rind.",
-    icon: "🧀",
-    hue: 334,
-  },
-  {
-    title: "FREE Club Penguin download 2026!!",
-    pitch: "One penguin. One club. Broadband fish connection required.",
-    brand: "Igloo Driver Warehouse",
-    cta: "Start download",
-    result: "Delivery complete: 🐧🏌️. He brought his own nine iron.",
-    icon: "🐧",
-    hue: 202,
-  },
-  {
-    title: "Sumpbräu",
-    pitch: "All the flavor of shouting at a forklift.",
-    brand: "Municipal lager",
-    cta: "Inspect the brew",
-    result: "Cold-filtered through a second, smaller forklift.",
-    icon: "SUMP",
-    art: "sump-ad",
-    prop: "sump-can",
-  },
-  {
-    title: "Hallway Plus",
-    pitch:
-      "Someone is outside. Upgrade to find out which side of the door you’re on.",
-    brand: "Residential optics",
-    cta: "Check peephole",
-    result: "Oh good. From this side it looks like you’re home.",
-    icon: "",
-    art: "peephole-ad",
-  },
-  {
-    title: "Congratulations, Visitor #6",
-    pitch: "The first five declined the boat. Their loss.",
-    brand: "Dock Claims Office",
-    cta: "Claim boat",
-    result: "Your bathtub has been reclassified as a marina.",
-    icon: "🛶",
-    hue: 48,
-  },
-  {
-    title: "Gravy Minutes",
-    pitch: "Pour 400 minutes of hot beef talk onto any phone.",
-    brand: "Cellular catering",
-    cta: "Check coverage",
-    result: "Full bars in the stockroom. One bouillon cube everywhere else.",
-    icon: "GRAVY",
-    art: "gravy-ad",
-  },
-  {
-    title: "Download more elbows",
-    pitch: "Doctors hate how much sleeve this one trick fills.",
-    brand: "Joint Installer",
-    cta: "Get third elbow",
-    result: "Installed halfway down your least favorite cardigan.",
-    icon: "💪",
-    hue: 271,
-  },
-  {
-    title: "Local moth wants your lamp",
-    pitch: "One dusty bachelor within fluttering distance.",
-    brand: "Porchlight Personals",
-    cta: "Read message",
-    result: "hey is that a 60 watt or are you just happy to see me",
-    icon: "🦋",
-    hue: 316,
-  },
-  {
-    title: "BLINKLEASE®",
-    pitch: "Your first 20 blinks are free. Winking counts as two transactions.",
-    brand: "Ocular financing",
-    cta: "Check balance",
-    result: "You blinked while reading the terms. Nineteen remain.",
-    icon: "",
-    art: "blink-ad",
-    prop: "blink-lens",
-  },
-  {
-    title: "Your fridge has a voicemail",
-    pitch: "It called from inside the apartment. Again.",
-    brand: "Cold Caller ID",
-    cta: "Play message",
-    result: "“The light goes out for you, too, right?”",
-    icon: "🧊",
-    hue: 184,
-  },
-  {
-    title: "Get rich by Tuesday*",
-    pitch: "Own a controlling interest in the office swear jar.",
-    brand: "Desk Capital",
-    cta: "Read the asterisk",
-    result: "*We bought the rights to the word Tuesday. It now means never.",
-    icon: "🫙",
-    hue: 112,
-  },
-  {
-    title: "Mouth Census",
-    pitch: "Our records show 31 teeth. Count again. We can wait.",
-    brand: "Dental reconciliation",
-    cta: "Dispute count",
-    result: "The missing tooth has already filed separately.",
-    icon: "🦷🦷",
-    art: "teeth-ad",
-  },
-  {
-    title: "Printer ink near you",
-    pitch: "Lonely cartridges seeking long-term contractual commitment.",
-    brand: "Toner Mingle",
-    cta: "Meet cyan",
-    result: "Cyan wants to know if magenta can come too.",
-    icon: "🖨️",
-    hue: 190,
-  },
-  {
-    title: "Pocket Foreman",
-    pitch:
-      "A tiny man who leans on your phone and says “big job.” Now unionized.",
-    brand: "Portable supervision",
-    cta: "Get an estimate",
-    result: "He sucked air through his teeth. That’ll be forty bucks.",
-    icon: "👷",
-    art: "foreman-ad",
-  },
-  {
-    title: "HAMFAX 2000",
-    pitch: "Dial 9 for an outside lunch. Load mustard in tray 2.",
-    brand: "Office catering",
-    cta: "Fax one slice",
-    result: "Payroll received your ham and deducted it as income.",
-    icon: "1 OF 1 LB",
-    art: "ham-ad",
-    prop: "ham-slip",
-  },
-  {
-    title: "Unclaimed shadow?",
-    pitch: "A silhouette matching your outline was found leaving early.",
-    brand: "Lost & Foundry",
-    cta: "Identify shadow",
-    result: "It knows the walk. It asked us not to give you the address.",
-    icon: "👤",
-    hue: 254,
-  },
-  {
-    title: "FREE roof inspection",
-    pitch: "An accredited pigeon is already standing by.",
-    brand: "Gutter Witness",
-    cta: "Read report",
-    result: "Roof present. Sandwich absent. Two stars.",
-    icon: "🐦",
-    hue: 31,
-  },
-  {
-    title: "Cancel your subscription to stairs",
-    pitch: "Get back the time you spend being slightly higher up.",
-    brand: "FloorZero",
-    cta: "See my savings",
-    result: "Your upstairs is now a separate billing address.",
-    icon: "🪜",
-    hue: 267,
-  },
-  {
-    title: "Your pillow won a dashcam",
-    pitch: "See eight hours of footage from the other side.",
-    brand: "Sleep Evidence",
-    cta: "Preview footage",
-    result: "At 03:14 the pillow gets up for a glass of water.",
-    icon: "🛏️",
-    hue: 229,
-  },
-  {
-    title: "You could be owed soup",
-    pitch: "Worked near a ladle between 1998 and lunchtime?",
-    brand: "Broth Settlement Group",
-    cta: "Estimate payout",
-    result: "After legal fees, your share is one damp crouton.",
-    icon: "🥣",
-    hue: 15,
-  },
-];
-
-const creativeTemplate = document.querySelector("#sponsor-creative");
-const airspace = document.querySelector("#ad-airspace");
-const adScore = document.querySelector("#ad-score");
-const adVictory = document.querySelector("#ad-victory");
-let adDeck = [];
-let adsClosed = 0;
-let spawnTimer = null;
-let standbyAds = 10;
-let racePace = 1;
-let slowdownAt = 0;
-const adPaceKey = KEYS.adPace;
-const adPaceSlider = document.querySelector("#ad-pace");
-let adPaceIndex = Number(loadJSON(localStorage, adPaceKey, 1));
 if (!Number.isInteger(adPaceIndex)) {
   adPaceIndex = 1;
 }
@@ -18555,29 +18297,22 @@ adPaceSlider.oninput = () => {
 function adSpeed() {
   return paceByIndex(adPaceIndex).speed;
 }
-
 function applyAdPace(slot) {
   for (const animation of slot.getAnimations()) {
     animation.updatePlaybackRate(racePace);
   }
 }
-
 airspace.addEventListener("animationstart", (event) => {
   if (racePace < 1 && event.target.matches(".bouncing-ad")) {
     applyAdPace(event.target);
   }
 });
-
-const mutedKey = KEYS.mutedBrands;
-let mutedBrands = loadJSON(localStorage, mutedKey, []);
-
 function drawCommercial() {
   if (!adDeck.length) {
     adDeck = shuffled(filterCommercials(commercials, mutedBrands));
   }
   return adDeck.pop();
 }
-
 function floatAd(slot) {
   slot.style.setProperty("--ad-x", Math.random() * 100 + "%");
   slot.style.setProperty("--ad-y", Math.random() * 100 + "%");
@@ -18598,7 +18333,6 @@ function floatAd(slot) {
   }
   airspace.append(slot);
 }
-
 function enableAdDodge(slot) {
   const close = slot.querySelector(".spot-heading button");
   let nextDodge = 0;
@@ -18630,7 +18364,6 @@ function enableAdDodge(slot) {
     nextDodge = performance.now() + 3000 / racePace;
   });
 }
-
 function spawnAd() {
   if (!isEnabled(flags, "ads")) {
     return;
@@ -18640,7 +18373,6 @@ function spawnAd() {
   displayCommercial(slot, drawCommercial(), true);
   floatAd(slot);
 }
-
 function updateAdScore() {
   const headline =
     racePace < 1
@@ -18648,7 +18380,6 @@ function updateAdScore() {
       : "Ad race! Close them all";
   adScore.textContent = `${headline} · ${airspace.childElementCount} on air · ${standbyAds} on standby · ${adsClosed} closed`;
 }
-
 function airNextAd() {
   if (racePace === 1 && performance.now() >= slowdownAt) {
     racePace = 0.8;
@@ -18662,7 +18393,6 @@ function airNextAd() {
   updateAdScore();
   spawnTimer = setTimeout(airNextAd, adDelayMs(1600 / racePace, adSpeed()));
 }
-
 function closeAd(slot) {
   slot.remove();
   adsClosed++;
@@ -18696,7 +18426,6 @@ function closeAd(slot) {
   adVictory.showModal();
   launchConfetti(adVictory);
 }
-
 function displayCommercial(slot, commercial, raceAd) {
   slot.append(creativeTemplate.content.cloneNode(true));
   const close = slot.querySelector(".spot-heading button");
@@ -18749,7 +18478,6 @@ function displayCommercial(slot, commercial, raceAd) {
   };
   tuneCommercial();
 }
-
 for (const slot of document.querySelectorAll("[data-spot]")) {
   const sidebar = Boolean(slot.closest(".studio-sidebar"));
   const commercial = sidebar
@@ -18757,19 +18485,11 @@ for (const slot of document.querySelectorAll("[data-spot]")) {
     : commercials[Number(slot.dataset.spot)];
   displayCommercial(slot, commercial, sidebar);
 }
-
-const hintedClose = document.querySelector(
-  ".studio-sidebar .spot-heading button",
-);
-const dismissTip = document.createElement("small");
 dismissTip.id = "ad-dismiss-tip";
 dismissTip.setAttribute("role", "tooltip");
 dismissTip.textContent = "Tap × to dismiss this ad. ↑";
 hintedClose.setAttribute("aria-describedby", dismissTip.id);
 hintedClose.parentElement.after(dismissTip);
-
-const cookieNotice = document.querySelector("#cookie-notice");
-const cookieKey = KEYS.cookieNotice;
 function showCookieNotice() {
   try {
     cookieNotice.hidden = Boolean(localStorage.getItem(cookieKey));
@@ -18788,17 +18508,11 @@ for (const button of cookieNotice.querySelectorAll("button")) {
     }
   };
 }
-
-const newsletter = document.querySelector("#newsletter");
-const subscribe = document.querySelector("#subscribe");
-const newsletterCopy = document.querySelector("#newsletter-copy");
 function showIssue() {
   newsletterCopy.textContent =
     "Issue 001 · Behind the glass. Our chrome checkbox owes its shine to eight gradient stops and one overworked dolphin. Visit the plug-in lagoon for today's producer briefing.";
   subscribe.hidden = true;
 }
-
-let showInvitation = true;
 try {
   if (localStorage.getItem("tasknebula.ripple") === "subscribed") {
     showIssue();
@@ -18810,16 +18524,12 @@ try {
 } catch {
   // The newsletter also works for the current visit without storage.
 }
-let invitationTimer;
 function showStudioNotices() {
   showCookieNotice();
   if (showInvitation) {
     invitationTimer = setTimeout(() => newsletter.showPopover(), 6500);
   }
 }
-
-const promotion = document.querySelector("#reef-ad");
-let firstVisit = true;
 try {
   firstVisit = !localStorage.getItem("tasknebula.reef-intro");
 } catch {
@@ -18866,7 +18576,6 @@ subscribe.onclick = () => {
     newsletterCopy.textContent += " Your subscription lasts for this visit.";
   }
 };
-
 function showPage() {
   const onSale = location.hash === "#sale";
   document.querySelector("#workspace").hidden = onSale;
@@ -18885,24 +18594,19 @@ function showPage() {
   window.scrollTo({ top: 0, behavior: "instant" });
   refreshProduct();
 }
-
 window.addEventListener("hashchange", showPage);
 showPage();
-
-const claim = document.querySelector("#claim");
 function setLaserKaraoke(active) {
   document.body.classList.toggle("laser-karaoke", active);
   claim.textContent = active
     ? "Return to Afterglow"
     : "Activate Laser Karaoke ✦";
 }
-
 try {
   setLaserKaraoke(localStorage.getItem("tasknebula.theme") === "laser-karaoke");
 } catch {
   setLaserKaraoke(false);
 }
-
 claim.onclick = () => {
   const active = !document.body.classList.contains("laser-karaoke");
   setLaserKaraoke(active);
@@ -18919,16 +18623,6 @@ claim.onclick = () => {
     receipt.textContent += " Theme applies for this visit.";
   }
 };
-
-const invite = document.querySelector("#invite");
-const inviteLink = document.querySelector("#invite-link");
-const solo = document.querySelector("#solo");
-const joinForm = document.querySelector("#join-form");
-const turnInput = document.querySelector("#turn-code");
-const login = document.querySelector("#login");
-const loginDialog = document.querySelector("#login-dialog");
-const leagueStatus = document.querySelector("#league-status");
-
 function showBoardAddress() {
   const url = new URL(location.href);
   url.searchParams.set("board", boardId);
@@ -18938,7 +18632,6 @@ function showBoardAddress() {
   solo.hidden = false;
   invite.textContent = "🔗 Pass the board";
 }
-
 function receiveTurn(code) {
   try {
     const bytes = Uint8Array.from(atob(code), (char) => char.charCodeAt(0));
@@ -18993,7 +18686,6 @@ function receiveTurn(code) {
     roomStatus.textContent = "That turn code could not be opened.";
   }
 }
-
 function readTurnHash() {
   if (location.hash.startsWith("#turn=")) {
     receiveTurn(location.hash.slice(6));
@@ -19006,7 +18698,6 @@ if (boardId) {
 }
 readTurnHash();
 window.addEventListener("hashchange", readTurnHash);
-
 invite.onclick = async () => {
   if (!boardId) {
     boardId = taskId();
@@ -19046,40 +18737,6 @@ joinForm.onsubmit = (event) => {
   event.preventDefault();
   receiveTurn(turnInput.value.trim().split("#turn=").pop());
 };
-
-const providers = [
-  ["google", "Google", "4285f4"],
-  ["facebook", "Facebook", "1877f2"],
-  ["discord", "Discord", "5865f2"],
-  ["1password", "1Password", "1265ed"],
-  ["openai", "ChatGPT", "151515"],
-  ["roblox", "Roblox", "20252b"],
-  ["lego", "LEGO", "cd1812"],
-  ["fortnite", "Fortnite", "222222"],
-  ["googleplus", "Google+", "d64c3d"],
-  ["clubpenguin", "Club Penguin", "174dad"],
-  ["brazzers", "Brazzers", "191919"],
-  ["gelbooru", "Gelbooru", "3967a6"],
-  ["duolingo", "Duolingo", "479700"],
-  ["tinder", "Tinder", "ff4458"],
-  ["onlyfans", "OnlyFans", "009ddb"],
-  ["4chan", "4chan", "448331"],
-  ["thepiratebay", "The Pirate Bay", "473324"],
-  ["n26", "Online banking (N26)", "176e66"],
-  ["visa", "Visa", "173694"],
-  ["mastercard", "Mastercard", "cb4818"],
-  ["ikea", "IKEA", "0058a3"],
-  ["lidl", "Lidl Plus", "0755a3"],
-  ["ebay", "eBay", "c33135"],
-  ["aliexpress", "AliExpress", "d92919"],
-  ["letterboxd", "Letterboxd", "17794d"],
-  ["myanimelist", "MyAnimeList", "2e51a2"],
-  ["soul", "your Soul", "8841a8"],
-  ["wifi", "Neighbours Wi-Fi", "3864ae"],
-  ["burger", "Your cat’s burger account", "be633b"],
-  ["fax", "the fax machine at city hall", "586e83"],
-];
-const svgNamespace = "http://www.w3.org/2000/svg";
 function providerIcon([slug, name, color]) {
   const icon = document.createElement("span");
   icon.className = "provider-icon";
@@ -19117,9 +18774,6 @@ for (const provider of providers) {
   };
   document.querySelector("#providers").append(button);
 }
-
-const playerKey = "tasknebula.parody-player.v1";
-let player = null;
 try {
   player = JSON.parse(localStorage.getItem(playerKey));
 } catch {
@@ -19132,7 +18786,6 @@ function savePlayer() {
     document.querySelector("#storage").textContent = "Local save unavailable";
   }
 }
-
 function playerAvatar(name) {
   const svg = document.createElementNS(svgNamespace, "svg");
   svg.setAttribute("viewBox", "0 0 7 7");
@@ -19161,7 +18814,6 @@ function playerAvatar(name) {
   }
   return svg;
 }
-
 function renderLeague() {
   const entries = [
     ["mantikafasi", 1337],
@@ -19203,7 +18855,6 @@ function renderLeague() {
   document.querySelector("#podium").replaceChildren(...rows.slice(0, 3));
   document.querySelector("#score-list").replaceChildren(...rows.slice(3));
 }
-
 function recordScore(id) {
   if (!player.completed.includes(id)) {
     player.completed.push(id);
@@ -19212,7 +18863,6 @@ function recordScore(id) {
   }
 }
 renderLeague();
-
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   try {
     const swBlob = new Blob([SW_SOURCE], { type: "text/javascript" });
@@ -19221,8 +18871,6 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     // Service workers need a real file URL; single-file mode just skips caching.
   }
 }
-
-
-    </script>
+</script>
   </body>
 </html>
