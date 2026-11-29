@@ -76,6 +76,13 @@ import { autoPriority } from "./core/priority.js";
 import { dailyHoroscope } from "./core/horoscope.js";
 import { drawCards, fortuneFor } from "./core/tarot.js";
 import { pickChosenOne } from "./core/roulette.js";
+import {
+  buildDeck,
+  cardLabel,
+  compareGuess,
+  shuffleDeck,
+} from "./core/cards.js";
+import { accuracy, pickSentence, wpm } from "./core/typing.js";
 import { performanceReview } from "./core/review.js";
 import {
   AD_PACES,
@@ -2319,6 +2326,13 @@ function addTask(title, source) {
     ...fields,
   };
   tasks.unshift(task);
+  if (Math.random() < 0.12 && commercials.length) {
+    const ad = commercials[Math.floor(Math.random() * commercials.length)];
+    setTimeout(
+      () => announce("Sponsored: " + ad.title + " — " + ad.brand),
+      1500,
+    );
+  }
   const normalized = parsed.title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
@@ -6248,6 +6262,150 @@ document.querySelector("#jump-to-cart").onclick = () => {
     renderQuestion();
   }
 
+  function startHigherLower() {
+    beginBoard(
+      1,
+      "Guess whether the next card is higher, lower, or equal. Streaks pay XP.",
+    );
+    const deck = shuffleDeck(buildDeck(), Math.random);
+    let current = deck.pop();
+    let streak = 0;
+    const statusLine = document.createElement("p");
+    const cardLine = document.createElement("p");
+    cardLine.style.cssText = "font-size:2.4rem;text-align:center";
+    board.append(statusLine, cardLine);
+    function paint() {
+      cardLine.textContent = cardLabel(current);
+      statusLine.textContent = "Streak " + streak;
+      score.textContent = String(streak);
+    }
+    function guess(kind) {
+      if (finished) {
+        return;
+      }
+      const next = deck.pop();
+      if (!next) {
+        endPuzzle("Deck exhausted. Final streak " + streak);
+        awardXp(streak * 2);
+        return;
+      }
+      if (compareGuess(current, next, kind)) {
+        streak++;
+        current = next;
+        paint();
+      } else {
+        endPuzzle(
+          "Wrong. " +
+            cardLabel(next) +
+            " was not " +
+            kind +
+            " than " +
+            cardLabel(current) +
+            ". Streak " +
+            streak,
+        );
+        awardXp(streak);
+      }
+    }
+    const row = document.createElement("div");
+    row.style.cssText =
+      "display:flex;gap:.4rem;justify-content:center;margin-top:.6rem";
+    for (const [kind, label] of [
+      ["higher", "▲ Higher"],
+      ["equal", "= Equal"],
+      ["lower", "▼ Lower"],
+    ]) {
+      const button = document.createElement("button");
+      button.className = "action";
+      button.textContent = label;
+      button.onclick = () => guess(kind);
+      row.append(button);
+    }
+    board.append(row);
+    paint();
+  }
+
+  function startTyping() {
+    beginBoard(1, "Type the sentence exactly. Speed and accuracy pay XP.");
+    const sentence = pickSentence(Math.random);
+    const text = document.createElement("p");
+    text.textContent = sentence;
+    const field = document.createElement("input");
+    field.type = "text";
+    field.style.width = "100%";
+    field.setAttribute("aria-label", "Type the sentence");
+    const started = { at: 0 };
+    board.append(text, field);
+    field.oninput = () => {
+      if (!started.at) {
+        started.at = performance.now();
+      }
+      if (field.value === sentence) {
+        const elapsed = performance.now() - started.at;
+        const speed = wpm(sentence, elapsed);
+        const acc = accuracy(sentence, field.value);
+        score.textContent = speed + " wpm · " + acc + "%";
+        endPuzzle(
+          "Done in " +
+            (elapsed / 1000).toFixed(1) +
+            "s — " +
+            speed +
+            " wpm, " +
+            acc +
+            "% accurate",
+        );
+        awardXp(Math.max(5, speed) + Math.floor(acc / 10));
+        field.disabled = true;
+      }
+    };
+    field.focus();
+  }
+
+  function startWhack() {
+    beginBoard(
+      3,
+      "Whack the deadline mole before it buries your tasks. 20 seconds.",
+    );
+    let hits = 0;
+    let timeLeft = 20;
+    let mole = -1;
+    const squares = makeSquares(9, (index) => {
+      if (index === mole && !finished) {
+        hits++;
+        score.textContent = "Hits " + hits;
+        mole = -1;
+        paint();
+      }
+    });
+    const timerLine = document.createElement("p");
+    board.append(timerLine);
+    function paint() {
+      for (const [index, cell] of squares.entries()) {
+        cell.textContent = index === mole ? "🐹" : "";
+      }
+      timerLine.textContent = timeLeft + "s left · hits " + hits;
+    }
+    const moleTimer = setInterval(() => {
+      if (finished) {
+        return;
+      }
+      mole = Math.floor(Math.random() * 9);
+      paint();
+    }, 700);
+    const clock = setInterval(() => {
+      timeLeft--;
+      if (timeLeft <= 0) {
+        clearInterval(clock);
+        clearInterval(moleTimer);
+        endPuzzle("Time! " + hits + " moles whacked");
+        awardXp(hits * 3);
+      } else {
+        timerLine.textContent = timeLeft + "s left · hits " + hits;
+      }
+    }, 1000);
+    paint();
+  }
+
   const puzzles = {
     mines: startMines,
     sudoku: startSudoku,
@@ -6257,6 +6415,9 @@ document.querySelector("#jump-to-cart").onclick = () => {
     reaction: startReaction,
     trivia: startTrivia,
     2048: start2048,
+    cards: startHigherLower,
+    typing: startTyping,
+    whack: startWhack,
   };
   function showPuzzleMode(active) {
     puzzleControls.hidden = !active;
@@ -6682,6 +6843,19 @@ function displayCommercial(slot, commercial, raceAd) {
   const icon = art.querySelector("span");
   const offer = slot.querySelector(".spot-copy button");
   const response = slot.querySelector("output");
+  const report = document.createElement("button");
+  report.type = "button";
+  report.textContent = "⚑";
+  report.setAttribute("aria-label", "Report this ad");
+  report.onclick = () => {
+    openService(
+      "⚑ Ad complaint desk",
+      "Report filed against “" + commercial.brand + "”",
+      "Our compliance dolphin reviewed your report and filed it under “noted”. The ad keeps airing out of spite.",
+    );
+    serviceButton("Back to the airwaves", closeService, true);
+  };
+  slot.querySelector(".spot-heading").append(report);
 
   function tuneCommercial() {
     slot.setAttribute("aria-label", "Sponsored: " + commercial.title);
