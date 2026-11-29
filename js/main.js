@@ -89,6 +89,14 @@ import {
   shuffleDeck,
 } from "./core/cards.js";
 import { accuracy, pickSentence, wpm } from "./core/typing.js";
+import { LOCALES, nextLocale, t } from "./core/i18n.js";
+import { hashPin, pinMatches, validPin } from "./core/pin.js";
+import {
+  REACTIONS,
+  reactionSummary,
+  toggleReaction,
+} from "./core/reactions.js";
+import { splitTitle } from "./core/split.js";
 import { performanceReview } from "./core/review.js";
 import {
   AD_PACES,
@@ -344,6 +352,10 @@ function applyFlags() {
     "arcade",
   );
   document.querySelector("#ad-airspace").hidden = !isEnabled(flags, "ads");
+  document.querySelector("#privacy-theater").hidden = !isEnabled(
+    flags,
+    "theater",
+  );
 }
 function fireWebhook(event, task) {
   if (!webhookUrl || typeof fetch !== "function") {
@@ -1945,6 +1957,20 @@ function render() {
       render();
       announce(task.pinned ? "Pinned to the top of the lane." : "Unpinned.");
     };
+    const reactButton = row.querySelector(".react");
+    const reactionsBox = row.querySelector(".reactions");
+    if (reactionsBox) {
+      reactionsBox.textContent = reactionSummary(task.reactions);
+      reactionsBox.hidden = !reactionsBox.textContent;
+    }
+    reactButton.onclick = () => {
+      const emoji =
+        REACTIONS[Object.keys(task.reactions || {}).length % REACTIONS.length];
+      task.reactions = toggleReaction(task, emoji);
+      save();
+      render();
+      announce("Reacted " + emoji + " to “" + task.title + "”");
+    };
     const starButton = row.querySelector(".star");
     starButton.textContent = task.starred ? "★" : "☆";
     starButton.onclick = () => {
@@ -2071,6 +2097,7 @@ function render() {
         }
         catLedger = recordCompletion(catLedger, task.category || "untagged");
         saveJSON(localStorage, catKey, catLedger);
+        maybeCredits();
         const freed = dependentsOf(task, tasks).filter(
           (dep) => !isBlocked(dep, tasks),
         );
@@ -2506,6 +2533,8 @@ window.addEventListener("storage", (event) => {
 });
 render();
 applyFlags();
+applyLocale();
+lockScreen();
 
 const lastBackupKey = KEYS.lastBackup;
 const lastBackup = Number(loadJSON(localStorage, lastBackupKey, 0));
@@ -4639,6 +4668,113 @@ function muteBrandsDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+const localeKey = KEYS.locale;
+let locale = loadJSON(localStorage, localeKey, "en");
+if (!LOCALES.includes(locale)) {
+  locale = "en";
+}
+function applyLocale() {
+  for (const el of document.querySelectorAll("[data-i18n]")) {
+    el.textContent = t(locale, el.dataset.i18n);
+  }
+  for (const el of document.querySelectorAll("[data-i18n-placeholder]")) {
+    el.placeholder = t(locale, el.dataset.i18nPlaceholder);
+  }
+  document.documentElement.lang = locale;
+}
+
+const pinKey = KEYS.pin;
+let pinHash = loadJSON(localStorage, pinKey, "");
+const pinLock = document.querySelector("#pin-lock");
+function lockScreen() {
+  if (!pinHash) {
+    return;
+  }
+  pinLock.hidden = false;
+  document.querySelector("#pin-input").focus();
+}
+document.querySelector("#pin-form").onsubmit = (event) => {
+  event.preventDefault();
+  const field = document.querySelector("#pin-input");
+  const error = document.querySelector("#pin-error");
+  if (pinMatches(field.value, pinHash)) {
+    pinLock.hidden = true;
+  } else {
+    error.textContent = "Wrong PIN. The dolphin remembers.";
+    field.value = "";
+  }
+};
+
+function pinDialog() {
+  openService(
+    "🔒 PIN lock",
+    pinHash ? "PIN is set" : "No PIN set",
+    "A 4-8 digit PIN locks the app on every load. Obfuscation, not encryption.",
+  );
+  const field = document.createElement("input");
+  field.type = "password";
+  field.inputMode = "numeric";
+  field.placeholder = "4-8 digits";
+  field.style.width = "100%";
+  const status = document.createElement("small");
+  serviceContent.append(field, status);
+  serviceButton(
+    "Set PIN",
+    () => {
+      if (!validPin(field.value)) {
+        status.textContent = "PIN must be 4-8 digits.";
+        return;
+      }
+      pinHash = hashPin(field.value);
+      saveJSON(localStorage, pinKey, pinHash);
+      status.textContent = "PIN set. It will be required on next load.";
+    },
+    true,
+  );
+  serviceButton("Remove PIN", () => {
+    pinHash = "";
+    saveJSON(localStorage, pinKey, pinHash);
+    status.textContent = "PIN removed.";
+  });
+  serviceButton("Back to the board", closeService, true);
+}
+
+function splitFirstOpen() {
+  const task = tasks.find((entry) => !entry.done);
+  if (!task) {
+    announce("Nothing open to split.");
+    return;
+  }
+  const parts = splitTitle(task.title);
+  if (!parts) {
+    announce(
+      "“" + task.title + "” has no obvious split points (and/then/comma).",
+    );
+    return;
+  }
+  task.subtasks = parts.map((part) => ({ title: part, done: false }));
+  task.touchedDay = localDay();
+  logActivity("edit", task.title, task);
+  save();
+  render();
+  announce("Split into " + parts.length + " subtasks.");
+}
+
+function maybeCredits() {
+  if (
+    catLedger.length >= 100 &&
+    !loadJSON(localStorage, KEYS.creditsShown, false)
+  ) {
+    saveJSON(localStorage, KEYS.creditsShown, true);
+    openService(
+      "🎬 Credits",
+      "100 tasks shipped",
+      "Starring: you. Directed by: the Executive Dolphin. Sponsored by: everyone. No dolphins were harmed.",
+    );
+    serviceButton("Take a bow", closeService, true);
+  }
+}
+
 function paletteCommands() {
   const clickTab = (name) => () =>
     tabs.querySelector("[data-filter=" + name + "]").click();
@@ -4672,6 +4808,23 @@ function paletteCommands() {
     { label: "🎰 Roulette mode", run: rouletteDialog },
     { label: "🐬 Dolphin performance review", run: reviewDialog },
     { label: "🚫 Mute ad brands", run: muteBrandsDialog },
+    {
+      label: "🌐 Language: " + locale,
+      run: () => {
+        locale = nextLocale(locale);
+        saveJSON(localStorage, localeKey, locale);
+        applyLocale();
+      },
+    },
+    { label: "🔒 PIN lock settings", run: pinDialog },
+    { label: "✂️ Split first open task", run: splitFirstOpen },
+    {
+      label: "🚩 Toggle privacy theater",
+      run: () => {
+        flags = toggleFlag(flags, "theater");
+        saveFlags();
+      },
+    },
     {
       label: "🚩 Toggle ads",
       run: () => {

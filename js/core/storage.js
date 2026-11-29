@@ -17,6 +17,9 @@ export const KEYS = {
   lastLogin: "tasknebula.last-login",
   catCompletions: "tasknebula.category-completions.v1",
   mutedBrands: "tasknebula.muted-brands.v1",
+  locale: "tasknebula.locale",
+  pin: "tasknebula.pin.v1",
+  creditsShown: "tasknebula.credits-shown",
 };
 
 export function makeBoardKey(boardId) {

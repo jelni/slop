@@ -2,6 +2,7 @@ export const DEFAULT_FLAGS = {
   ads: true,
   confetti: true,
   arcade: true,
+  theater: false,
 };
 
 export function isEnabled(flags, name) {

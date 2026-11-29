@@ -26,8 +26,8 @@
           ><span>TaskNebula <b>AI</b></span>
         </div>
         <nav aria-label="Main navigation">
-          <a href="#workspace">Workspace</a>
-          <a href="#sale">Black Friday ↗</a>
+          <a href="#workspace" data-i18n="nav.workspace">Workspace</a>
+          <a href="#sale" data-i18n="nav.sale">Black Friday ↗</a>
         </nav>
       </div>
     </header>
@@ -127,7 +127,7 @@
               required
               maxlength="500"
             />
-            <button id="add" class="action">+ Add task</button>
+            <button id="add" class="action" data-i18n="add.button">+ Add task</button>
             <button type="button" id="voice-add" class="secondary" title="Voice input">
               🎤
             </button>
@@ -201,6 +201,7 @@
             <input
               type="search"
               id="task-search"
+              data-i18n-placeholder="search.placeholder"
               placeholder="Search tasks…"
               aria-label="Search tasks"
             />
@@ -555,6 +556,7 @@
         ><button type="button" id="do-not-press" class="newsletter-link">
           Do not press
         </button>
+        <span id="privacy-theater" hidden>🔒 100% safe</span>
       </footer>
     </main>
     <div id="ad-airspace"></div>
@@ -1437,6 +1439,7 @@
         <div class="subtasks" hidden></div>
         <small class="age" hidden></small>
         <small class="assignee" hidden></small>
+        <small class="reactions" hidden></small>
         <select class="bucket"></select>
         <div class="card-controls">
           <button class="barcode" title="Price check">Price check</button>
@@ -1447,11 +1450,21 @@
           ><button class="pin" title="Pin to top">📌</button
           ><button class="star" title="Star">☆</button
           ><button class="info" title="Details">ⓘ</button
+          ><button class="react" title="React">😀</button
           ><button class="remove" title="Delete task">Delete</button>
         </div>
       </article>
     </template>
     <div id="announcer" class="visually-hidden" aria-live="polite"></div>
+    <div id="pin-lock" hidden>
+      <form id="pin-form">
+        <label
+          >🔒 Enter PIN<input id="pin-input" type="password" inputmode="numeric" autocomplete="off"
+        /></label>
+        <button class="action" type="submit">Unlock</button>
+        <small id="pin-error"></small>
+      </form>
+    </div>
     <button id="pomodoro-chip" hidden></button>
     <script type="module" src="./js/main.js"></script>
   </body>

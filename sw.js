@@ -48,6 +48,10 @@ const ASSETS = [
   "./js/core/review.js",
   "./js/core/cards.js",
   "./js/core/typing.js",
+  "./js/core/i18n.js",
+  "./js/core/pin.js",
+  "./js/core/reactions.js",
+  "./js/core/split.js",
 ];
 
 self.addEventListener("install", (event) => {
