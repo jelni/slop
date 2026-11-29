@@ -440,7 +440,12 @@ function updateHealthChip() {
   }
   const score = boardHealth(tasks, currentStreak(), localDay());
   chip.textContent = "💚 " + score;
-  chip.title = "Board health score (done ratio, streak, overdue)";
+  chip.title =
+    "Board health score (done ratio, streak, overdue) — click for breakdown";
+  if (!chip.onclick) {
+    chip.style.cursor = "pointer";
+    chip.onclick = () => healthDialog();
+  }
 }
 
 for (const chart of document.querySelectorAll(".metrics svg")) {
