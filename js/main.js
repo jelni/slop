@@ -6766,6 +6766,28 @@ function paletteCommands() {
       },
     },
     {
+      label: "🔖 Add tag to focused task…",
+      run: () => {
+        const row = document.activeElement?.closest?.(".task");
+        const task = row && rowTasks.get(row);
+        if (!task) {
+          announce("Focus a task card first (j/k).");
+          return;
+        }
+        const name = window.prompt("Tag for “" + task.title + "” (no #):", "");
+        const tag = (name || "").trim().replace(/^#/, "").toLowerCase();
+        if (!tag) {
+          return;
+        }
+        task.tags = [...new Set([...(task.tags || []), tag])];
+        task.touchedDay = localDay();
+        logActivity("edit", task.title, task);
+        save();
+        render();
+        announce("Tagged #" + tag + ": “" + task.title + "”");
+      },
+    },
+    {
       label: "🎟 Reroll task of the day",
       run: () => {
         totdState.salt++;
