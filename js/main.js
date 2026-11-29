@@ -5232,6 +5232,7 @@ function focusStep() {
     if (result.event === "break") {
       focusSessions++;
       saveJSON(localStorage, focusSessionsKey, focusSessions);
+      logActivity("focus", "focus block done");
     }
     announce(
       result.event === "break"
