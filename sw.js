@@ -63,6 +63,7 @@ const ASSETS = [
   "./js/core/wrapped.js",
   "./js/core/detail.js",
   "./js/core/arcade.js",
+  "./js/core/focus.js",
 ];
 
 self.addEventListener("install", (event) => {

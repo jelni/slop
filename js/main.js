@@ -58,6 +58,13 @@ import { themeVars } from "./core/theme.js";
 import { moveIndex } from "./core/keys.js";
 import { bestFor, recordGameScore, totalGames } from "./core/scores.js";
 import { dailyChallenge } from "./core/arcade.js";
+import {
+  FOCUS_PRESETS,
+  focusLabel,
+  focusTick,
+  formatClock,
+  newFocusState,
+} from "./core/focus.js";
 import { KEYS, loadJSON, makeBoardKey, saveJSON } from "./core/storage.js";
 import { parseTaskInput } from "./core/nlp.js";
 import { matchesFilter } from "./core/filters.js";
@@ -1345,6 +1352,11 @@ function serviceButton(label, action, primary = false) {
 function closeService() {
   service.close();
 }
+
+service.addEventListener("close", () => {
+  focusDialogOpen = false;
+  stopFocusTimer();
+});
 
 const returnsByBoard = new Map();
 function returnsLedger() {
@@ -4272,9 +4284,80 @@ function showShortcuts() {
   openService(
     "⌨ Keyboard shortcuts",
     "Hands on deck",
-    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · Esc — close dialogs",
+    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · f — focus timer · Esc — close dialogs",
   );
   serviceButton("Back to the board", closeService, true);
+}
+
+function focusCopy() {
+  return (
+    "Phase " +
+    (focusState.phase === "work" ? "focus" : "break") +
+    " · " +
+    formatClock(focusState.remaining) +
+    " left · " +
+    focusState.cycles +
+    " focus cycles done" +
+    (focusState.running ? " · running" : " · paused")
+  );
+}
+
+function stopFocusTimer() {
+  if (focusTimerId) {
+    clearInterval(focusTimerId);
+    focusTimerId = null;
+  }
+}
+
+function focusStep() {
+  const result = focusTick(focusState);
+  focusState = result.state;
+  if (result.event) {
+    playCue(result.event === "break" ? "complete" : "add");
+    announce(
+      result.event === "break"
+        ? "Focus block complete — break time."
+        : "Break over — back to focus.",
+    );
+  }
+  if (focusDialogOpen && service.open) {
+    document.querySelector("#service-title").textContent =
+      focusLabel(focusState);
+    serviceContent.textContent = focusCopy();
+  }
+}
+
+function focusDialog() {
+  stopFocusTimer();
+  focusDialogOpen = true;
+  openService("⏱ Focus timer", focusLabel(focusState), focusCopy());
+  for (const preset of FOCUS_PRESETS) {
+    serviceButton(preset.name, () => {
+      focusState = newFocusState(preset.id);
+      closeService();
+      focusDialog();
+    });
+  }
+  serviceButton(
+    focusState.running ? "⏸ Pause" : "▶ Start",
+    () => {
+      focusState = { ...focusState, running: !focusState.running };
+      if (focusState.running) {
+        focusTimerId = setInterval(focusStep, 1000);
+      } else {
+        stopFocusTimer();
+      }
+      closeService();
+      focusDialog();
+    },
+    true,
+  );
+  serviceButton("↺ Reset", () => {
+    focusState = newFocusState(focusState.preset);
+    closeService();
+    focusDialog();
+  });
+  serviceButton("Back to the board", closeService);
 }
 
 function arcadeRecords() {
@@ -5191,6 +5274,9 @@ const petKey = KEYS.petCare;
 let petCare =
   loadJSON(localStorage, petKey, null) || defaultPetCare(localDay());
 petCare = careDecay(petCare, localDay());
+let focusState = newFocusState("pomodoro");
+let focusTimerId = null;
+let focusDialogOpen = false;
 const energyKey = KEYS.energy;
 const ENERGY_LEVELS = ["low", "medium", "high"];
 let energy = loadJSON(localStorage, energyKey, "medium");
@@ -5531,6 +5617,7 @@ function paletteCommands() {
     { label: "⬜ Cycle corner radius", run: () => cycleTheme("radius") },
     { label: "⏩ Cycle animation speed", run: () => cycleTheme("speed") },
     { label: "⌨ Keyboard shortcuts", run: showShortcuts },
+    { label: "⏱ Focus timer", run: focusDialog },
     { label: "🏆 Arcade records", run: arcadeRecords },
     { label: "🏅 Daily challenge", run: dailyChallengeCommand },
     { label: "🛠 Capsule workshop", run: capsuleWorkshop },
@@ -5721,6 +5808,9 @@ document.addEventListener("keydown", (event) => {
       boxes.length,
     );
     boxes[next]?.focus();
+  } else if (event.key.toLowerCase() === "f") {
+    event.preventDefault();
+    focusDialog();
   } else if (["e", "d", "s"].includes(event.key)) {
     const row = document.activeElement?.closest?.(".task");
     const task = row && rowTasks.get(row);
