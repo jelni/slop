@@ -5,6 +5,8 @@ import {
   BUCKETS,
   nextDue,
   normalizeTask,
+  boostOverdue,
+  clearSnoozes,
   partitionArchived,
   pinnedFirst,
   shuffled,
@@ -6524,6 +6526,35 @@ function paletteCommands() {
     { label: "📋 Paste tasks from clipboard", run: pasteFromClipboard },
     { label: "🎬 Year in review", run: wrappedDialog },
     { label: "🗄 Auto-archive shipped (>30d)", run: autoArchive },
+    {
+      label: "⚡ Boost overdue tasks to high",
+      run: () => {
+        const before = tasks.filter(
+          (task) =>
+            !task.done &&
+            task.due &&
+            task.due < localDay() &&
+            (task.priority === "none" || task.priority === "low"),
+        ).length;
+        tasks = boostOverdue(tasks, localDay());
+        save();
+        render();
+        playCue("move");
+        announce(before + " overdue task(s) boosted to high.");
+      },
+    },
+    {
+      label: "😴 Clear all snoozes",
+      run: () => {
+        const count = tasks.filter(
+          (task) => task.snoozedUntil > localDay(),
+        ).length;
+        tasks = clearSnoozes(tasks, localDay());
+        save();
+        render();
+        announce(count + " snooze(s) cleared.");
+      },
+    },
     { label: "💾 Storage usage", run: storageUsage },
     { label: "🔊 Toggle sound", run: () => soundToggle.click() },
     { label: "🎤 Toggle Laser Karaoke theme", run: () => claim.click() },

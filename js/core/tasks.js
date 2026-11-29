@@ -56,6 +56,25 @@ export const SORTERS = {
     (a.createdDay || "").localeCompare(b.createdDay || ""),
 };
 
+export function boostOverdue(tasks, today) {
+  return (tasks || []).map((task) =>
+    !task.done &&
+    task.due &&
+    task.due < today &&
+    (task.priority === "none" || task.priority === "low")
+      ? { ...task, priority: "high", touchedDay: today }
+      : task,
+  );
+}
+
+export function clearSnoozes(tasks, today) {
+  return (tasks || []).map((task) =>
+    task.snoozedUntil && task.snoozedUntil > today
+      ? { ...task, snoozedUntil: "" }
+      : task,
+  );
+}
+
 export function nextDue(task, today) {
   return dayPlus(task.due || today, task.repeat === "daily" ? 1 : 7);
 }

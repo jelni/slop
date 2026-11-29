@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   BUCKETS,
+  boostOverdue,
+  clearSnoozes,
   nextDue,
   normalizeTask,
   partitionArchived,
@@ -185,5 +187,38 @@ describe("SORTERS est and time", () => {
       sorted.map((t) => t.title),
       ["b", "a", "c"],
     );
+  });
+});
+
+describe("boostOverdue and clearSnoozes", () => {
+  const today = "2026-06-10";
+  it("boosts overdue open low/none tasks to high", () => {
+    const list = [
+      { id: "a", due: "2026-06-01", priority: "none", done: false },
+      { id: "b", due: "2026-06-01", priority: "low", done: false },
+      { id: "c", due: "2026-06-01", priority: "high", done: false },
+      { id: "d", due: "2026-06-01", priority: "none", done: true },
+      { id: "e", due: today, priority: "none", done: false },
+      { id: "f", priority: "none", done: false },
+    ];
+    const out = boostOverdue(list, today);
+    assert.equal(out[0].priority, "high");
+    assert.equal(out[1].priority, "high");
+    assert.equal(out[2].priority, "high");
+    assert.equal(out[3].priority, "none");
+    assert.equal(out[4].priority, "none");
+    assert.equal(out[5].priority, "none");
+    assert.equal(out[0].touchedDay, today);
+  });
+  it("clearSnoozes only clears future snoozes", () => {
+    const list = [
+      { id: "a", snoozedUntil: "2026-06-11" },
+      { id: "b", snoozedUntil: "2026-06-01" },
+      { id: "c" },
+    ];
+    const out = clearSnoozes(list, today);
+    assert.equal(out[0].snoozedUntil, "");
+    assert.equal(out[1].snoozedUntil, "2026-06-01");
+    assert.equal(out[2].snoozedUntil, undefined);
   });
 });
