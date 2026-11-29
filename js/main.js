@@ -4677,7 +4677,7 @@ function showShortcuts() {
   openService(
     "⌨ Keyboard shortcuts",
     "Hands on deck",
-    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · f — focus timer · Esc — close dialogs",
+    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · f — focus timer · g — group mode · t — accent · m — sound · Esc — close dialogs",
   );
   serviceButton("Back to the board", closeService, true);
 }
@@ -6291,6 +6291,15 @@ document.addEventListener("keydown", (event) => {
   } else if (event.key.toLowerCase() === "f") {
     event.preventDefault();
     focusDialog();
+  } else if (event.key.toLowerCase() === "g") {
+    event.preventDefault();
+    toggleGroupMode();
+  } else if (event.key.toLowerCase() === "t") {
+    event.preventDefault();
+    cycleTheme("accent");
+  } else if (event.key.toLowerCase() === "m") {
+    event.preventDefault();
+    soundToggle.click();
   } else if (["e", "d", "s"].includes(event.key)) {
     const row = document.activeElement?.closest?.(".task");
     const task = row && rowTasks.get(row);
