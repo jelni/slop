@@ -151,7 +151,7 @@ import {
 import { canPrestige, prestigeReward } from "./core/prestige.js";
 import { mergeTasks } from "./core/merge.js";
 import { createKonamiMatcher } from "./core/konami.js";
-import { importCsvRows, parseCsvLine } from "./core/csv.js";
+import { importCsvRows, parseCsvLine, toCsvRows } from "./core/csv.js";
 import { formatHistory, recordEdit } from "./core/history.js";
 import { storageReport, totalBytes } from "./core/privacy.js";
 import { milestoneHit, nextMilestone } from "./core/milestones.js";
@@ -3461,28 +3461,19 @@ function downloadBlob(text, filename, type) {
 }
 
 function exportCsv() {
-  const rows = [
-    ["title", "done", "category", "due", "priority", "tags", "created"],
-  ];
-  for (const task of tasks) {
-    rows.push(
-      [
-        task.title,
-        task.done ? "x" : "",
-        task.category || "",
-        task.due || "",
-        task.priority || "none",
-        (task.tags || []).join(";"),
-        task.createdDay || "",
-      ].map((cell) => '"' + String(cell).replace(/"/g, '""') + '"'),
-    );
-  }
-  downloadBlob(
-    rows.map((row) => row.join(",")).join("\n"),
-    "tasknebula-tasks.csv",
-    "text/csv",
-  );
+  downloadBlob(toCsvRows(tasks), "tasknebula-tasks.csv", "text/csv");
   announce("Tasks exported as CSV.");
+}
+
+function exportViewCsv() {
+  const query = searchBox.value.trim().toLowerCase();
+  const today = localDay();
+  const visible = tasks.filter(
+    (task) =>
+      matchesFilter(filter, task, today) && matchesQuery(task, query, today),
+  );
+  downloadBlob(toCsvRows(visible), "tasknebula-view.csv", "text/csv");
+  announce("Exported " + visible.length + " visible task(s) as CSV.");
 }
 
 function exportIcal() {
@@ -6529,6 +6520,7 @@ function paletteCommands() {
     { label: "✅ Ship everything on deck", run: completeOnDeck },
     { label: "🧾 Timesheet", run: timesheet },
     { label: "📄 Export tasks as CSV", run: exportCsv },
+    { label: "📤 Export current view as CSV", run: exportViewCsv },
     { label: "🗓 Export due tasks as iCal", run: exportIcal },
     { label: "📥 Import CSV tasks", run: importCsv },
     {

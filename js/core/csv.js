@@ -127,3 +127,33 @@ export function importCsvRows(text) {
     .map((cells) => rowToTaskFields(cells, format, col))
     .filter(Boolean);
 }
+
+export const CSV_HEADER = [
+  "title",
+  "done",
+  "category",
+  "due",
+  "priority",
+  "tags",
+  "created",
+];
+
+export function toCsvRows(tasks) {
+  const rows = [CSV_HEADER];
+  for (const task of tasks || []) {
+    rows.push([
+      task.title,
+      task.done ? "x" : "",
+      task.category || "",
+      task.due || "",
+      task.priority || "none",
+      (task.tags || []).join(";"),
+      task.createdDay || "",
+    ]);
+  }
+  return rows
+    .map((row) =>
+      row.map((cell) => '"' + String(cell).replace(/"/g, '""') + '"').join(","),
+    )
+    .join("\n");
+}
