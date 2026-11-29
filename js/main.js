@@ -4929,6 +4929,23 @@ function moveFocusedTask(delta) {
   announce("Moved " + (delta < 0 ? "up" : "down") + ".");
 }
 
+function setFocusedDue(days) {
+  const row = document.activeElement?.closest?.(".task");
+  const task = row && rowTasks.get(row);
+  if (!task) {
+    announce("Focus a task card first (j/k).");
+    return;
+  }
+  task.due = dayPlus(localDay(), days);
+  task.touchedDay = localDay();
+  logActivity("edit", task.title, task);
+  save();
+  render();
+  announce(
+    "Due " + (days === 0 ? "today" : "tomorrow") + ": “" + task.title + "”",
+  );
+}
+
 function nextActionableCommand() {
   const task = nextActionable(tasks, localDay());
   if (!task) {
@@ -6670,6 +6687,8 @@ function paletteCommands() {
     { label: "🎯 Next actionable task", run: nextActionableCommand },
     { label: "⬆ Move focused task up", run: () => moveFocusedTask(-1) },
     { label: "⬇ Move focused task down", run: () => moveFocusedTask(1) },
+    { label: "📅 Focused task due today", run: () => setFocusedDue(0) },
+    { label: "📅+1 Focused task due tomorrow", run: () => setFocusedDue(1) },
     {
       label: "🎟 Reroll task of the day",
       run: () => {
