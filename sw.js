@@ -52,6 +52,8 @@ const ASSETS = [
   "./js/core/pin.js",
   "./js/core/reactions.js",
   "./js/core/split.js",
+  "./js/core/quotes.js",
+  "./js/core/skills.js",
 ];
 
 self.addEventListener("install", (event) => {

@@ -20,6 +20,9 @@ export const KEYS = {
   locale: "tasknebula.locale",
   pin: "tasknebula.pin.v1",
   creditsShown: "tasknebula.credits-shown",
+  density: "tasknebula.density",
+  confettiLevel: "tasknebula.confetti-level",
+  dyslexicFont: "tasknebula.dyslexic-font",
 };
 
 export function makeBoardKey(boardId) {

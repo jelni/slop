@@ -97,6 +97,29 @@ import {
   toggleReaction,
 } from "./core/reactions.js";
 import { splitTitle } from "./core/split.js";
+import { QUOTES, randomQuote } from "./core/quotes.js";
+import { SKILLS, skillBranches, unlockedSkills } from "./core/skills.js";
+
+const DENSITIES = ["comfortable", "compact"];
+const CONFETTI_LEVELS = ["off", "low", "high"];
+const densityKey = KEYS.density;
+let density = loadJSON(localStorage, densityKey, "comfortable");
+if (!DENSITIES.includes(density)) {
+  density = "comfortable";
+}
+const confettiKey = KEYS.confettiLevel;
+let confettiLevel = loadJSON(localStorage, confettiKey, 1);
+if (![0, 1, 2].includes(confettiLevel)) {
+  confettiLevel = 1;
+}
+const dyslexicKey = KEYS.dyslexicFont;
+let dyslexicFont = loadJSON(localStorage, dyslexicKey, false);
+function applyComfort() {
+  document.documentElement.dataset.density = density;
+  document.documentElement.dataset.font = dyslexicFont
+    ? "dyslexic"
+    : "standard";
+}
 import { performanceReview } from "./core/review.js";
 import {
   AD_PACES,
@@ -780,8 +803,11 @@ for (const field of [input, editName]) {
 }
 
 function launchConfetti(show) {
-  if (!isEnabled(flags, "confetti")) {
+  if (!isEnabled(flags, "confetti") || confettiLevel === 0) {
     return;
+  }
+  if (confettiLevel === 2) {
+    setTimeout(() => launchConfetti(show), 250);
   }
   const canvas = document.createElement("canvas");
   canvas.className = "confetti-canvas";
@@ -2534,6 +2560,7 @@ window.addEventListener("storage", (event) => {
 render();
 applyFlags();
 applyLocale();
+applyComfort();
 lockScreen();
 
 const lastBackupKey = KEYS.lastBackup;
@@ -4775,6 +4802,42 @@ function maybeCredits() {
   }
 }
 
+function quoteDialog() {
+  openService("💬 Quote of the day", randomQuote(Math.random), "");
+  serviceButton("Another one", () => {
+    closeService();
+    quoteDialog();
+  });
+  serviceButton("Back to the board", closeService, true);
+}
+
+function skillTreeDialog() {
+  const level = levelFor(xp);
+  const branches = skillBranches(level);
+  openService(
+    "🌳 Skill tree",
+    "Level " + level,
+    Object.entries(branches)
+      .map(([name, b]) => name + " " + b.unlocked + "/" + b.total)
+      .join(" · "),
+  );
+  const list = document.createElement("ul");
+  for (const skill of SKILLS) {
+    const item = document.createElement("li");
+    const unlocked = level >= skill.minLevel;
+    item.textContent =
+      (unlocked ? "✅ " : "🔒 Lv" + skill.minLevel + " ") +
+      skill.branch +
+      " — " +
+      skill.name +
+      ": " +
+      skill.desc;
+    list.append(item);
+  }
+  serviceContent.append(list);
+  serviceButton("Back to the board", closeService, true);
+}
+
 function paletteCommands() {
   const clickTab = (name) => () =>
     tabs.querySelector("[data-filter=" + name + "]").click();
@@ -4817,6 +4880,32 @@ function paletteCommands() {
       },
     },
     { label: "🔒 PIN lock settings", run: pinDialog },
+    {
+      label: "🧑‍🎨 Density: " + density,
+      run: () => {
+        density =
+          DENSITIES[(DENSITIES.indexOf(density) + 1) % DENSITIES.length];
+        saveJSON(localStorage, densityKey, density);
+        applyComfort();
+      },
+    },
+    {
+      label: "🎊 Confetti: " + CONFETTI_LEVELS[confettiLevel],
+      run: () => {
+        confettiLevel = (confettiLevel + 1) % 3;
+        saveJSON(localStorage, confettiKey, confettiLevel);
+      },
+    },
+    {
+      label: "🔤 Font: " + (dyslexicFont ? "dyslexia-friendly" : "standard"),
+      run: () => {
+        dyslexicFont = !dyslexicFont;
+        saveJSON(localStorage, dyslexicKey, dyslexicFont);
+        applyComfort();
+      },
+    },
+    { label: "💬 Quote of the day", run: quoteDialog },
+    { label: "🌳 Skill tree", run: skillTreeDialog },
     { label: "✂️ Split first open task", run: splitFirstOpen },
     {
       label: "🚩 Toggle privacy theater",
