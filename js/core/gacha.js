@@ -56,3 +56,74 @@ export function parseInviteCode(value) {
   }
   return { inviter: match[1], friend: match[2] || null };
 }
+
+export function pickBadgeWishlist(
+  badges,
+  tier,
+  rand = Math.random,
+  wishlist = [],
+) {
+  const pool = badges.filter((badge) => badge.tier === tier);
+  const weights = pool.map((badge) => (wishlist.includes(badge.name) ? 3 : 1));
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  let roll = rand() * total;
+  for (let index = 0; index < pool.length; index++) {
+    roll -= weights[index];
+    if (roll < 0) {
+      return pool[index];
+    }
+  }
+  return pool[pool.length - 1];
+}
+
+export const TRADE_UP_COST = 3;
+
+export function tradeUpResult(badges, owned, tier, rand = Math.random) {
+  const ownedInTier = badges.filter(
+    (badge) => badge.tier === tier && owned[badge.name],
+  );
+  if (ownedInTier.length < TRADE_UP_COST) {
+    return null;
+  }
+  const tiers = ["Common", "Rare", "Legendary"];
+  const nextTier = tiers[Math.min(tiers.indexOf(tier) + 1, tiers.length - 1)];
+  if (nextTier === tier) {
+    return null;
+  }
+  const pool = badges.filter((badge) => badge.tier === nextTier);
+  return {
+    consumed: ownedInTier.slice(0, TRADE_UP_COST).map((badge) => badge.name),
+    granted: pool[Math.floor(rand() * pool.length)],
+  };
+}
+
+export const DISMANTLE_SHARDS = 2;
+
+export function dismantleResult(owned, name) {
+  if (!owned[name]) {
+    return null;
+  }
+  return { name, shards: DISMANTLE_SHARDS };
+}
+
+export function setBonuses(badges, owned) {
+  const tiers = ["Common", "Rare", "Legendary"];
+  const bonuses = {};
+  for (const tier of tiers) {
+    const inTier = badges.filter((badge) => badge.tier === tier);
+    bonuses[tier.toLowerCase()] = inTier.every((badge) => owned[badge.name]);
+  }
+  return bonuses;
+}
+
+export function simulatePulls(badges, n, rand = Math.random) {
+  const counts = { Common: 0, Rare: 0, Legendary: 0 };
+  let pity = 0;
+  for (let index = 0; index < n; index++) {
+    const roll = rollPull({ pity, roll: rand() });
+    pity = roll.pity;
+    counts[roll.tier]++;
+    pickBadge(badges, roll.tier, rand);
+  }
+  return counts;
+}

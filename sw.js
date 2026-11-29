@@ -34,6 +34,9 @@ const ASSETS = [
   "./js/core/health.js",
   "./js/core/schedule.js",
   "./js/core/awards.js",
+  "./js/core/theme.js",
+  "./js/core/keys.js",
+  "./js/core/scores.js",
 ];
 
 self.addEventListener("install", (event) => {

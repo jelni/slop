@@ -25,12 +25,20 @@ import { evaluateAwards } from "./core/awards.js";
 import { stationId as makeStationId, taskId } from "./core/id.js";
 import {
   BADGES,
+  dismantleResult,
   parseInviteCode,
   pickBadge,
+  pickBadgeWishlist,
   pityRemaining,
   PREMIUM_OPENS,
   rollPull,
+  setBonuses,
+  simulatePulls,
+  tradeUpResult,
 } from "./core/gacha.js";
+import { themeVars } from "./core/theme.js";
+import { moveIndex } from "./core/keys.js";
+import { bestFor, recordGameScore, totalGames } from "./core/scores.js";
 import { KEYS, loadJSON, makeBoardKey, saveJSON } from "./core/storage.js";
 import { parseTaskInput } from "./core/nlp.js";
 import { matchesFilter } from "./core/filters.js";
@@ -463,6 +471,39 @@ const relativeDatesKey = "tasknebula.relative-dates";
 let relativeDates = loadJSON(localStorage, relativeDatesKey, false);
 const quietKey = "tasknebula.quiet-hours";
 let quietOn = loadJSON(localStorage, quietKey, false);
+
+const themeCfgKey = "tasknebula.theme-cfg";
+let themeCfg = loadJSON(localStorage, themeCfgKey, {
+  accent: 0,
+  radius: 2,
+  speed: 1,
+});
+function applyThemeCfg() {
+  const vars = themeVars(themeCfg);
+  for (const [key, value] of Object.entries(vars)) {
+    document.documentElement.style.setProperty(key, value);
+  }
+  const speed = Number(vars["--anim-speed"]);
+  document
+    .getAnimations?.()
+    .forEach((animation) => animation.updatePlaybackRate(speed));
+}
+function cycleTheme(part) {
+  themeCfg = { ...themeCfg, [part]: (themeCfg[part] ?? 0) + 1 };
+  saveJSON(localStorage, themeCfgKey, themeCfg);
+  applyThemeCfg();
+  announce(part + " cycled.");
+}
+applyThemeCfg();
+document.addEventListener("animationstart", (event) => {
+  const speed = Number(themeVars(themeCfg)["--anim-speed"]);
+  event.target
+    .getAnimations?.()
+    .forEach((animation) => animation.updatePlaybackRate(speed));
+});
+
+const scoresKey = "tasknebula.game-scores.v1";
+let gameScores = loadJSON(localStorage, scoresKey, {});
 
 const fontKey = "tasknebula.font-scale";
 const fontScales = [1, 1.12, 1.25];
@@ -3673,7 +3714,12 @@ function tenPull() {
     for (let index = 0; index < 10; index++) {
       const outcome = rollPull({ pity: club.pity || 0, roll: Math.random() });
       club.pity = outcome.pity;
-      const badge = pickBadge(badges, outcome.tier, Math.random());
+      const badge = pickBadgeWishlist(
+        badges,
+        outcome.tier,
+        Math.random(),
+        club.wishlist || [],
+      );
       club.badges[badge.name] = (club.badges[badge.name] || 0) + 1;
       if (club.badges[badge.name] > 1) {
         club.shards = (club.shards || 0) + 1;
@@ -3879,6 +3925,136 @@ function toggleQuietHours() {
       ? "Quiet hours on (22:00–08:00, no notifications)."
       : "Quiet hours off.",
   );
+}
+
+function showShortcuts() {
+  openService(
+    "⌨ Keyboard shortcuts",
+    "Hands on deck",
+    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · Esc — close dialogs",
+  );
+  serviceButton("Back to the board", closeService, true);
+}
+
+function arcadeRecords() {
+  openService(
+    "🏆 Arcade records",
+    "Your best cabinets",
+    totalGames(gameScores)
+      ? "Personal bests, locally sourced."
+      : "No scores yet — open a cabinet and play.",
+  );
+  if (totalGames(gameScores)) {
+    const listEl = document.createElement("ul");
+    listEl.className = "stats-list";
+    for (const [game] of Object.entries(gameScores).sort(
+      (a, b) => bestFor(gameScores, b[0]) - bestFor(gameScores, a[0]),
+    )) {
+      const item = document.createElement("li");
+      item.textContent = game + ": " + bestFor(gameScores, game);
+      listEl.append(item);
+    }
+    serviceContent.append(listEl);
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
+function capsuleWorkshop() {
+  openService(
+    "🛠 Capsule workshop",
+    "Wishlist, trade-ups, dismantling",
+    "Wishlisted specimens get 3× weight. Trade 3 of a tier for 1 of the next. Dismantle owned specimens for shards.",
+  );
+  const wishlist = club.wishlist || [];
+  const wishLabel = document.createElement("p");
+  wishLabel.textContent = "Wishlist: " + (wishlist.join(", ") || "(empty)");
+  serviceContent.append(wishlist);
+  const wishSelect = document.createElement("select");
+  wishSelect.setAttribute("aria-label", "Pick a badge to wishlist");
+  for (const badge of badges) {
+    wishSelect.add(
+      new Option(
+        badge.icon + " " + badge.name + " (" + badge.tier + ")",
+        badge.name,
+      ),
+    );
+  }
+  serviceContent.append(wishSelect);
+  serviceButton("🎯 Add to wishlist (max 3)", () =>
+    updateClub(() => {
+      club.wishlist ??= [];
+      if (
+        !club.wishlist.includes(wishSelect.value) &&
+        club.wishlist.length < 3
+      ) {
+        club.wishlist.push(wishSelect.value);
+      }
+      document.querySelector("#pull-result").textContent =
+        "Wishlist: " + club.wishlist.join(", ");
+    }),
+  );
+  for (const tier of ["Common", "Rare"]) {
+    serviceButton("🔀 Trade up 3 " + tier.toLowerCase() + "s", () =>
+      updateClub(() => {
+        const result = tradeUpResult(badges, club.badges, tier);
+        if (!result) {
+          document.querySelector("#pull-result").textContent =
+            "Need 3 owned " + tier + " specimens to trade up.";
+          return;
+        }
+        for (const name of result.consumed) {
+          club.badges[name] = Math.max(0, (club.badges[name] || 1) - 1);
+        }
+        club.badges[result.granted.name] =
+          (club.badges[result.granted.name] || 0) + 1;
+        document.querySelector("#pull-result").textContent =
+          "Traded up to " +
+          result.granted.icon +
+          " " +
+          result.granted.name +
+          "!";
+      }),
+    );
+  }
+  const ownedSelect = document.createElement("select");
+  ownedSelect.setAttribute("aria-label", "Pick a badge to dismantle");
+  for (const badge of badges.filter((badge) => club.badges[badge.name])) {
+    ownedSelect.add(new Option(badge.icon + " " + badge.name, badge.name));
+  }
+  if (ownedSelect.options.length) {
+    serviceContent.append(ownedSelect);
+    serviceButton("♻️ Dismantle for +2 shards", () =>
+      updateClub(() => {
+        const result = dismantleResult(club.badges, ownedSelect.value);
+        if (!result) {
+          return;
+        }
+        club.badges[result.name] -= 1;
+        club.shards = (club.shards || 0) + result.shards;
+        document.querySelector("#pull-result").textContent =
+          "Dismantled " + result.name + " → +" + result.shards + " shards.";
+      }),
+    );
+  }
+  serviceButton("🎲 Simulate 100 pulls", () => {
+    const counts = simulatePulls(badges, 100);
+    const bonuses = setBonuses(badges, club.badges);
+    const note = document.createElement("p");
+    note.textContent =
+      "100 pulls → Common ×" +
+      counts.Common +
+      " · Rare ×" +
+      counts.Rare +
+      " · Legendary ×" +
+      counts.Legendary +
+      " · set bonuses: " +
+      (Object.entries(bonuses)
+        .filter(([, complete]) => complete)
+        .map(([tier]) => tier)
+        .join(", ") || "none");
+    serviceContent.append(note);
+  });
+  serviceButton("Back to the reef", closeService, true);
 }
 
 function rageQuit() {
@@ -4212,6 +4388,12 @@ function paletteCommands() {
       label: "🔕 Toggle quiet hours (" + (quietOn ? "on" : "off") + ")",
       run: toggleQuietHours,
     },
+    { label: "🎨 Cycle accent color", run: () => cycleTheme("accent") },
+    { label: "⬜ Cycle corner radius", run: () => cycleTheme("radius") },
+    { label: "⏩ Cycle animation speed", run: () => cycleTheme("speed") },
+    { label: "⌨ Keyboard shortcuts", run: showShortcuts },
+    { label: "🏆 Arcade records", run: arcadeRecords },
+    { label: "🛠 Capsule workshop", run: capsuleWorkshop },
     { label: "🔊 Toggle sound", run: () => soundToggle.click() },
     { label: "🎤 Toggle Laser Karaoke theme", run: () => claim.click() },
     {
@@ -4360,6 +4542,32 @@ document.addEventListener("keydown", (event) => {
   } else if (event.key.toLowerCase() === "n") {
     event.preventDefault();
     input.focus();
+  } else if (event.key === "j" || event.key === "k") {
+    const boxes = [...list.querySelectorAll(".task input[type=checkbox]")];
+    if (!boxes.length) {
+      return;
+    }
+    event.preventDefault();
+    const next = moveIndex(
+      boxes.indexOf(document.activeElement),
+      event.key === "j" ? 1 : -1,
+      boxes.length,
+    );
+    boxes[next]?.focus();
+  } else if (["e", "d", "s"].includes(event.key)) {
+    const row = document.activeElement?.closest?.(".task");
+    const task = row && rowTasks.get(row);
+    if (!task) {
+      return;
+    }
+    event.preventDefault();
+    if (event.key === "e") {
+      editTask(task);
+    } else if (event.key === "d") {
+      row.querySelector(".remove").click();
+    } else {
+      row.querySelector(".snooze")?.click();
+    }
   }
 });
 
@@ -4666,7 +4874,12 @@ document.querySelector("#pull").onclick = () =>
     }
     const outcome = rollPull({ pity: club.pity || 0, roll: Math.random() });
     club.pity = outcome.pity;
-    const badge = pickBadge(badges, outcome.tier, Math.random());
+    const badge = pickBadgeWishlist(
+      badges,
+      outcome.tier,
+      Math.random(),
+      club.wishlist || [],
+    );
     club.badges[badge.name] = (club.badges[badge.name] || 0) + 1;
     if (club.badges[badge.name] > 1) {
       club.shards = (club.shards || 0) + 1;
@@ -5299,6 +5512,11 @@ document.querySelector("#jump-to-cart").onclick = () => {
     finished = true;
     status.textContent = message;
     playCue("complete");
+    const value = Number.parseFloat(score.textContent);
+    if (mode && Number.isFinite(value)) {
+      gameScores = recordGameScore(gameScores, mode, value);
+      saveJSON(localStorage, scoresKey, gameScores);
+    }
   }
 
   function squareLabel(index, value) {
