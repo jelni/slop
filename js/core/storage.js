@@ -8,6 +8,8 @@ export const KEYS = {
   sound: "tasknebula.sound",
   cookieNotice: "tasknebula.cookie-notice",
   activity: "tasknebula.activity.v1",
+  webhook: "tasknebula.webhook.v1",
+  flags: "tasknebula.flags.v1",
 };
 
 export function makeBoardKey(boardId) {

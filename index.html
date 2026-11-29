@@ -683,6 +683,13 @@
             id="edit-assignee"
             placeholder="teammate"
         /></label>
+        <label
+          >Blocked by (hold Ctrl/Cmd to pick several)<select
+            id="edit-blocks"
+            multiple
+            size="4"
+          ></select
+        ></label>
         <div class="controls">
           <button class="action">Save changes</button
           ><button class="secondary" type="button" id="edit-cancel">
@@ -1369,6 +1376,7 @@
         <small class="task-policy" hidden></small>
         <time hidden></time>
         <small class="priority" hidden></small>
+        <small class="blocked" hidden>🔒</small>
         <small class="tags" hidden></small>
         <div class="subtasks" hidden></div>
         <small class="age" hidden></small>

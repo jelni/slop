@@ -22,6 +22,10 @@ import { parseTaskInput } from "./core/nlp.js";
 import { matchesFilter } from "./core/filters.js";
 import { formatActivity, recordActivity } from "./core/activity.js";
 import { CHANGELOG } from "./core/changelog.js";
+import { textMatches } from "./core/search.js";
+import { dependentsOf, isBlocked } from "./core/dependencies.js";
+import { buildWebhookPayload, validateWebhookUrl } from "./core/webhooks.js";
+import { DEFAULT_FLAGS, isEnabled, toggleFlag } from "./core/flags.js";
 
 const params = new URLSearchParams(location.search);
 let boardId = params.get("board") || "";
@@ -186,6 +190,32 @@ const editRepeat = document.querySelector("#edit-repeat");
 const editTags = document.querySelector("#edit-tags");
 const editSubtasks = document.querySelector("#edit-subtasks");
 const editAssignee = document.querySelector("#edit-assignee");
+const editBlocks = document.querySelector("#edit-blocks");
+const webhookKey = KEYS.webhook;
+let webhookUrl = loadJSON(localStorage, webhookKey, "");
+const flagsKey = KEYS.flags;
+let flags = loadJSON(localStorage, flagsKey, DEFAULT_FLAGS);
+function saveFlags() {
+  saveJSON(localStorage, flagsKey, flags);
+  applyFlags();
+}
+function applyFlags() {
+  document.querySelector("#arcade-machine").hidden = !isEnabled(
+    flags,
+    "arcade",
+  );
+  document.querySelector("#ad-airspace").hidden = !isEnabled(flags, "ads");
+}
+function fireWebhook(event, task) {
+  if (!webhookUrl || typeof fetch !== "function") {
+    return;
+  }
+  fetch(webhookUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(buildWebhookPayload(event, task)),
+  }).catch(() => {});
+}
 let editingTask;
 let draggedTask;
 
@@ -226,13 +256,16 @@ try {
 
 const activityKey = KEYS.activity;
 let activity = loadJSON(localStorage, activityKey, []);
-function logActivity(action, title) {
+function logActivity(action, title, task) {
   activity = recordActivity(activity, {
     action,
     title,
     at: new Date().toISOString(),
   });
   saveJSON(localStorage, activityKey, activity);
+  if (task) {
+    fireWebhook(action, task);
+  }
 }
 
 const announcer = document.querySelector("#announcer");
@@ -525,6 +558,9 @@ for (const field of [input, editName]) {
 }
 
 function launchConfetti(show) {
+  if (!isEnabled(flags, "confetti")) {
+    return;
+  }
   const canvas = document.createElement("canvas");
   canvas.className = "confetti-canvas";
   show.append(canvas);
@@ -854,7 +890,7 @@ function moveTask(task, category) {
   }
   task.touchedDay = localDay();
   task.category = category;
-  logActivity("move", task.title);
+  logActivity("move", task.title, task);
   save();
   render();
   taskRows.get(task)?.querySelector(".bucket").focus();
@@ -917,7 +953,7 @@ document.querySelector("#edit-task").onsubmit = (event) => {
     return;
   }
   editingTask.touchedDay = localDay();
-  logActivity("edit", title);
+  logActivity("edit", title, editingTask);
   editingTask.title = title;
   editingTask.due = editDate.value;
   editingTask.priority = editPriority.value;
@@ -935,6 +971,9 @@ document.querySelector("#edit-task").onsubmit = (event) => {
       done: match[1].toLowerCase() === "x",
     }));
   editingTask.assignee = editAssignee.value.trim();
+  editingTask.blocks = [...editBlocks.selectedOptions].map(
+    (option) => option.value,
+  );
   editor.close();
   save();
   render();
@@ -1041,6 +1080,15 @@ function editTask(task) {
     .map((subtask) => "- [" + (subtask.done ? "x" : " ") + "] " + subtask.title)
     .join("\n");
   editAssignee.value = task.assignee || "";
+  editBlocks.replaceChildren();
+  for (const other of tasks) {
+    if (other.id === task.id) {
+      continue;
+    }
+    const option = new Option(other.title, other.id);
+    option.selected = (task.blocks || []).includes(other.id);
+    editBlocks.add(option);
+  }
   editor.showModal();
   editName.focus();
 }
@@ -1434,9 +1482,7 @@ function matchesQuery(task, query, today) {
       .toLowerCase()
       .includes(query.slice(4).trim().toLowerCase());
   }
-  return (task.title + " " + (task.tags || []).join(" "))
-    .toLowerCase()
-    .includes(query);
+  return textMatches(query, task.title + " " + (task.tags || []).join(" "));
 }
 
 function render() {
@@ -1492,6 +1538,19 @@ function render() {
       priorityBadge.classList.add("p-" + task.priority);
       priorityBadge.textContent =
         { low: "LOW", medium: "MED", high: "HIGH" }[task.priority] || "";
+    }
+    const blockedBadge = row.querySelector(".blocked");
+    if (isBlocked(task, tasks)) {
+      blockedBadge.hidden = false;
+      blockedBadge.title =
+        "Blocked by: " +
+        (task.blocks || [])
+          .map(
+            (id) =>
+              tasks.find((other) => other.id === id && !other.done)?.title,
+          )
+          .filter(Boolean)
+          .join(", ");
     }
     const tagsBox = row.querySelector(".tags");
     if (task.tags && task.tags.length) {
@@ -1685,11 +1744,17 @@ function render() {
       const position = Array.from(list.querySelectorAll(".task")).indexOf(row);
       task.touchedDay = localDay();
       task.done = checkbox.checked;
-      logActivity(task.done ? "complete" : "uncomplete", task.title);
+      logActivity(task.done ? "complete" : "uncomplete", task.title, task);
       if (task.done) {
         delete task.snoozedUntil;
         delete task.warranty;
         recordCompletionDay();
+        const freed = dependentsOf(task, tasks).filter(
+          (dep) => !isBlocked(dep, tasks),
+        );
+        if (freed.length) {
+          announce("Unblocked: " + freed.map((dep) => dep.title).join(", "));
+        }
         const xpGain = xpGainFor(task.priority);
         awardXp(xpGain);
         awardCoins(
@@ -1762,7 +1827,7 @@ function render() {
     remove.onclick = () => {
       const position = Array.from(list.querySelectorAll(".task")).indexOf(row);
       const index = tasks.indexOf(task);
-      logActivity("delete", task.title);
+      logActivity("delete", task.title, task);
       tasks.splice(index, 1);
       save();
       render();
@@ -1968,7 +2033,7 @@ function addTask(title, source) {
     ...fields,
   };
   tasks.unshift(task);
-  logActivity("add", parsed.title);
+  logActivity("add", parsed.title, task);
   searchBox.value = "";
   if (filter === "done") {
     tabs.querySelector("[data-filter=all]").click();
@@ -2037,6 +2102,7 @@ window.addEventListener("storage", (event) => {
   }
 });
 render();
+applyFlags();
 
 const palette = document.querySelector("#palette");
 const paletteInput = document.querySelector("#palette-input");
@@ -3490,6 +3556,59 @@ function showChangelog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function blockedList() {
+  const blocked = tasks.filter((task) => isBlocked(task, tasks));
+  openService(
+    "🔒 Blocked tasks",
+    blocked.length + " blocked",
+    "These tasks wait on an open blocker. Set blockers in Edit.",
+  );
+  const list = document.createElement("ul");
+  for (const task of blocked) {
+    const item = document.createElement("li");
+    item.textContent = task.title;
+    list.append(item);
+  }
+  serviceContent.append(list);
+  serviceButton("Back to the board", closeService, true);
+}
+
+function webhookSettings() {
+  openService(
+    "🪝 Webhook settings",
+    "Outgoing webhook",
+    "POSTs a JSON payload on task add/edit/complete/move/delete. https only.",
+  );
+  const input = document.createElement("input");
+  input.type = "url";
+  input.placeholder = "https://example.com/hook";
+  input.value = webhookUrl;
+  input.style.width = "100%";
+  const status = document.createElement("small");
+  serviceContent.append(input, status);
+  serviceButton(
+    "Save webhook",
+    () => {
+      const check = validateWebhookUrl(input.value);
+      if (!check.ok) {
+        status.textContent = check.reason;
+        return;
+      }
+      webhookUrl = check.url;
+      saveJSON(localStorage, webhookKey, webhookUrl);
+      status.textContent = "Saved.";
+    },
+    true,
+  );
+  serviceButton("Clear webhook", () => {
+    webhookUrl = "";
+    saveJSON(localStorage, webhookKey, webhookUrl);
+    input.value = "";
+    status.textContent = "Cleared.";
+  });
+  serviceButton("Back to the board", closeService, true);
+}
+
 function paletteCommands() {
   const clickTab = (name) => () =>
     tabs.querySelector("[data-filter=" + name + "]").click();
@@ -3509,6 +3628,29 @@ function paletteCommands() {
     { label: "🗂 Filter: due this week", run: clickTab("week") },
     { label: "🗂 Filter: untagged", run: clickTab("untagged") },
     { label: "🕘 Activity log", run: activityLog },
+    { label: "🔒 Blocked tasks", run: blockedList },
+    { label: "🪝 Webhook settings", run: webhookSettings },
+    {
+      label: "🚩 Toggle ads",
+      run: () => {
+        flags = toggleFlag(flags, "ads");
+        saveFlags();
+      },
+    },
+    {
+      label: "🚩 Toggle confetti",
+      run: () => {
+        flags = toggleFlag(flags, "confetti");
+        saveFlags();
+      },
+    },
+    {
+      label: "🚩 Toggle arcade",
+      run: () => {
+        flags = toggleFlag(flags, "arcade");
+        saveFlags();
+      },
+    },
     { label: "📣 What's new in the reef", run: showChangelog },
     { label: "↕ Sort: manual", run: setSort("manual") },
     { label: "↕ Sort: due date", run: setSort("due") },
@@ -5384,6 +5526,9 @@ function enableAdDodge(slot) {
 }
 
 function spawnAd() {
+  if (!isEnabled(flags, "ads")) {
+    return;
+  }
   const slot = document.createElement("article");
   slot.className = "studio-spot";
   displayCommercial(slot, drawCommercial(), true);
