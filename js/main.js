@@ -1,5 +1,5 @@
 import { dateOffset, dayPlus, localDay } from "./core/dates.js";
-import { streakWithFreezes } from "./core/streak.js";
+import { streakLength, streakWithFreezes } from "./core/streak.js";
 import { levelFor, xpGainFor } from "./core/xp.js";
 import {
   BUCKETS,
@@ -5181,6 +5181,41 @@ function snapshotsDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function streakDialog() {
+  const today = localDay();
+  const result = streakWithFreezes(streak, today, freezes);
+  const length = streakLength(streak, today);
+  const nextPet = nextPetStage(length);
+  openService(
+    "🔥 Streak",
+    length + " day(s) · " + result.freezes + " freeze(s) left",
+    "Ship one task today to keep it alive." +
+      (nextPet
+        ? "\nNext pet stage: " +
+          nextPet.emoji +
+          " " +
+          nextPet.name +
+          " at " +
+          nextPet.minStreak +
+          " days."
+        : "\nYour reef pet is fully evolved."),
+  );
+  const listEl = document.createElement("ul");
+  listEl.className = "stats-list";
+  for (const [label, value] of [
+    ["Current streak", length + " day(s)"],
+    ["Last active day", streak.day || "—"],
+    ["Freezes available", String(result.freezes)],
+    ["Days shipped total", String(doneDays.length)],
+  ]) {
+    const item = document.createElement("li");
+    item.textContent = label + ": " + value;
+    listEl.append(item);
+  }
+  serviceContent.append(listEl);
+  serviceButton("Back to the board", closeService, true);
+}
+
 function healthDialog() {
   const breakdown = boardHealthBreakdown(tasks, currentStreak(), localDay());
   openService(
@@ -7078,6 +7113,7 @@ function paletteCommands() {
     { label: "📊 Charts & pace prediction", run: chartsDialog },
     { label: "📸 Board snapshots", run: snapshotsDialog },
     { label: "💚 Board health breakdown", run: healthDialog },
+    { label: "🔥 Streak details", run: streakDialog },
     ...(readOnly
       ? []
       : [{ label: "🔗 Publish read-only link", run: publishSnapshot }]),
