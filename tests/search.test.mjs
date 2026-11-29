@@ -116,3 +116,19 @@ describe("has: operators", () => {
     assert.ok(!matchesQuery({ tags: ["x"] }, "has:notes", today));
   });
 });
+
+describe("due: month/none/set operators", () => {
+  const today = "2026-06-10";
+  it("due:month covers 30 days, due:none matches dateless, due:set matches dated", () => {
+    const dated = { due: "2026-06-20" };
+    const far = { due: "2026-08-01" };
+    const none = {};
+    assert.ok(matchesQuery(dated, "due:month", today));
+    assert.ok(!matchesQuery(far, "due:month", today));
+    assert.ok(matchesQuery(none, "due:none", today));
+    assert.ok(!matchesQuery(dated, "due:none", today));
+    assert.ok(matchesQuery(dated, "due:set", today));
+    assert.ok(!matchesQuery(none, "due:set", today));
+    assert.ok(matchesQuery(dated, "due:2026-06-20", today));
+  });
+});

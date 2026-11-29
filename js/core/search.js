@@ -43,7 +43,7 @@ function matchPositive(task, term, today) {
   if (term.startsWith("due:")) {
     const value = term.slice(4).trim();
     if (!task.due) {
-      return false;
+      return value === "none";
     }
     if (value === "overdue") {
       return task.due < today;
@@ -51,8 +51,18 @@ function matchPositive(task, term, today) {
     if (value === "today") {
       return task.due === today;
     }
+    const ref = new Date(today + "T12:00:00");
     if (value === "week") {
-      return task.due >= today && task.due <= dateOffset(7);
+      return task.due >= today && task.due <= dateOffset(7, ref);
+    }
+    if (value === "month") {
+      return task.due >= today && task.due <= dateOffset(30, ref);
+    }
+    if (value === "none") {
+      return false;
+    }
+    if (value === "set") {
+      return true;
     }
     return task.due.includes(value);
   }
