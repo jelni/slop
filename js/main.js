@@ -54,7 +54,14 @@ import {
   simulatePulls,
   tradeUpResult,
 } from "./core/gacha.js";
-import { themeVars } from "./core/theme.js";
+import {
+  boardThemeId,
+  deleteBoardTheme,
+  loadBoardTheme,
+  normalizeHexColor,
+  saveBoardTheme,
+  themeVars,
+} from "./core/theme.js";
 import { moveIndex } from "./core/keys.js";
 import { bestFor, recordGameScore, totalGames } from "./core/scores.js";
 import { dailyChallenge } from "./core/arcade.js";
@@ -73,7 +80,12 @@ import { CHANGELOG } from "./core/changelog.js";
 import { matchesQuery, textMatches } from "./core/search.js";
 import { dependentsOf, isBlocked } from "./core/dependencies.js";
 import { buildWebhookPayload, validateWebhookUrl } from "./core/webhooks.js";
-import { DEFAULT_FLAGS, isEnabled, toggleFlag } from "./core/flags.js";
+import {
+  DEFAULT_FLAGS,
+  WIDGET_FLAGS,
+  isEnabled,
+  toggleFlag,
+} from "./core/flags.js";
 import { QUESTIONS, pickQuestions } from "./core/trivia.js";
 import { bossState } from "./core/boss.js";
 
@@ -428,6 +440,16 @@ function applyFlags() {
     flags,
     "theater",
   );
+  for (const widget of WIDGET_FLAGS) {
+    const el = document.querySelector(widget.selector);
+    if (el) {
+      el.hidden = !isEnabled(flags, widget.flag);
+    }
+  }
+  const chat = document.querySelector("#board-chat");
+  if (chat && !isEnabled(flags, "widgetChat")) {
+    chat.hidden = true;
+  }
 }
 function fireWebhook(event, task) {
   if (!webhookUrl || typeof fetch !== "function") {
@@ -652,9 +674,15 @@ let themeCfg = loadJSON(localStorage, themeCfgKey, {
   accent: 0,
   radius: 2,
   speed: 1,
+  accentCustom: "",
 });
+const boardThemesKey = "tasknebula.board-themes.v1";
+let boardThemes = loadJSON(localStorage, boardThemesKey, {});
+function effectiveThemeCfg() {
+  return { ...themeCfg, ...(loadBoardTheme(boardThemes, boardId) || {}) };
+}
 function applyThemeCfg() {
-  const vars = themeVars(themeCfg);
+  const vars = themeVars(effectiveThemeCfg());
   for (const [key, value] of Object.entries(vars)) {
     document.documentElement.style.setProperty(key, value);
   }
@@ -663,15 +691,24 @@ function applyThemeCfg() {
     .getAnimations?.()
     .forEach((animation) => animation.updatePlaybackRate(speed));
 }
+function persistTheme(cfg) {
+  if (loadBoardTheme(boardThemes, boardId)) {
+    boardThemes = saveBoardTheme(boardThemes, boardId, cfg);
+    saveJSON(localStorage, boardThemesKey, boardThemes);
+  } else {
+    themeCfg = cfg;
+    saveJSON(localStorage, themeCfgKey, themeCfg);
+  }
+}
 function cycleTheme(part) {
-  themeCfg = { ...themeCfg, [part]: (themeCfg[part] ?? 0) + 1 };
-  saveJSON(localStorage, themeCfgKey, themeCfg);
+  const active = effectiveThemeCfg();
+  persistTheme({ ...active, [part]: (active[part] ?? 0) + 1 });
   applyThemeCfg();
   announce(part + " cycled.");
 }
 applyThemeCfg();
 document.addEventListener("animationstart", (event) => {
-  const speed = Number(themeVars(themeCfg)["--anim-speed"]);
+  const speed = Number(themeVars(effectiveThemeCfg())["--anim-speed"]);
   event.target
     .getAnimations?.()
     .forEach((animation) => animation.updatePlaybackRate(speed));
@@ -4360,6 +4397,62 @@ function focusDialog() {
   serviceButton("Back to the board", closeService);
 }
 
+function customAccentCommand() {
+  const active = effectiveThemeCfg();
+  const input = window.prompt(
+    "Custom accent color as hex (e.g. #ff8800). Leave blank to use the palette:",
+    active.accentCustom || "",
+  );
+  if (input === null) {
+    return;
+  }
+  const normalized = normalizeHexColor(input);
+  if (input.trim() && !normalized) {
+    announce("That is not a hex color — accent unchanged.");
+    return;
+  }
+  persistTheme({ ...active, accentCustom: normalized || "" });
+  applyThemeCfg();
+  announce(
+    normalized
+      ? "Accent set to " + normalized + "."
+      : "Accent reset to palette.",
+  );
+}
+
+function saveBoardThemeCommand() {
+  boardThemes = saveBoardTheme(boardThemes, boardId, effectiveThemeCfg());
+  saveJSON(localStorage, boardThemesKey, boardThemes);
+  announce("Theme saved for board " + boardThemeId(boardId) + ".");
+}
+
+function clearBoardThemeCommand() {
+  boardThemes = deleteBoardTheme(boardThemes, boardId);
+  saveJSON(localStorage, boardThemesKey, boardThemes);
+  applyThemeCfg();
+  announce("Saved board theme cleared; global theme applies.");
+}
+
+function widgetDialog() {
+  openService(
+    "👁 Widget visibility",
+    "Show or hide homepage widgets",
+    "Toggles apply immediately and save with your other flags.",
+  );
+  for (const widget of WIDGET_FLAGS) {
+    serviceButton(
+      (isEnabled(flags, widget.flag) ? "✅ " : "⬜ ") + widget.label,
+      () => {
+        flags = toggleFlag(flags, widget.flag);
+        saveFlags();
+        closeService();
+        widgetDialog();
+      },
+    );
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
 function arcadeRecords() {
   openService(
     "🏆 Arcade records",
@@ -5616,6 +5709,10 @@ function paletteCommands() {
     { label: "🎨 Cycle accent color", run: () => cycleTheme("accent") },
     { label: "⬜ Cycle corner radius", run: () => cycleTheme("radius") },
     { label: "⏩ Cycle animation speed", run: () => cycleTheme("speed") },
+    { label: "🎨 Custom accent color…", run: customAccentCommand },
+    { label: "🎨 Save theme for this board", run: saveBoardThemeCommand },
+    { label: "🎨 Clear saved board theme", run: clearBoardThemeCommand },
+    { label: "👁 Widget visibility", run: widgetDialog },
     { label: "⌨ Keyboard shortcuts", run: showShortcuts },
     { label: "⏱ Focus timer", run: focusDialog },
     { label: "🏆 Arcade records", run: arcadeRecords },

@@ -9,9 +9,39 @@ export const ACCENTS = [
 export const RADII = [0, 6, 12, 20, 28];
 export const SPEEDS = [0.5, 1, 1.5, 2];
 
-export function themeVars({ accent = 0, radius = 2, speed = 1 } = {}) {
+export function normalizeHexColor(value) {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const text = value.trim();
+  const six = /^#([0-9a-fA-F]{6})$/.exec(text);
+  if (six) {
+    return "#" + six[1].toLowerCase();
+  }
+  const three = /^#([0-9a-fA-F]{3})$/.exec(text);
+  if (three) {
+    return (
+      "#" +
+      three[1]
+        .split("")
+        .map((char) => char + char)
+        .join("")
+        .toLowerCase()
+    );
+  }
+  return null;
+}
+
+export function themeVars({
+  accent = 0,
+  radius = 2,
+  speed = 1,
+  accentCustom = "",
+} = {}) {
+  const custom = normalizeHexColor(accentCustom);
   return {
     "--accent":
+      custom ||
       ACCENTS[((accent % ACCENTS.length) + ACCENTS.length) % ACCENTS.length],
     "--radius":
       RADII[((radius % RADII.length) + RADII.length) % RADII.length] + "px",
@@ -19,4 +49,22 @@ export function themeVars({ accent = 0, radius = 2, speed = 1 } = {}) {
       SPEEDS[((speed % SPEEDS.length) + SPEEDS.length) % SPEEDS.length],
     ),
   };
+}
+
+export function boardThemeId(boardId) {
+  return boardId || "solo";
+}
+
+export function saveBoardTheme(themes, boardId, cfg) {
+  return { ...themes, [boardThemeId(boardId)]: { ...cfg } };
+}
+
+export function loadBoardTheme(themes, boardId) {
+  return themes[boardThemeId(boardId)] || null;
+}
+
+export function deleteBoardTheme(themes, boardId) {
+  const next = { ...themes };
+  delete next[boardThemeId(boardId)];
+  return next;
 }
