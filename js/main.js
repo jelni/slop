@@ -245,7 +245,8 @@ const boardKey = () => makeBoardKey(boardId);
 const input = document.querySelector("#mission");
 const list = document.querySelector("#list");
 const tabs = document.querySelector(".tabs");
-let filter = "all";
+const filterKey = "tasknebula.filter.v1";
+let filter = loadJSON(localStorage, filterKey, "all") || "all";
 let sortMode = "manual";
 let groupMode = "category";
 let tasks = [
@@ -2791,6 +2792,7 @@ input.form.onsubmit = (event) => {
 for (const tab of tabs.children) {
   tab.onclick = () => {
     filter = tab.dataset.filter;
+    saveJSON(localStorage, filterKey, filter);
     for (const button of tabs.children) {
       button.setAttribute("aria-pressed", button === tab);
     }
@@ -2858,6 +2860,9 @@ window.addEventListener("storage", (event) => {
 });
 render();
 applyFlags();
+for (const button of tabs.children) {
+  button.setAttribute("aria-pressed", button.dataset.filter === filter);
+}
 spawnRecurringTemplates();
 const snapshotsKey = "tasknebula.snapshots.v1";
 let snapshots = loadJSON(localStorage, snapshotsKey, []);
