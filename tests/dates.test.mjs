@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { dateOffset, dayPlus, localDay } from "../js/core/dates.js";
+import { monthPlus, dateOffset, dayPlus, localDay } from "../js/core/dates.js";
 
 describe("localDay", () => {
   it("returns an ISO-like YYYY-MM-DD string", () => {
@@ -29,5 +29,16 @@ describe("dateOffset", () => {
     assert.equal(dateOffset(0, from), "2026-06-15");
     assert.equal(dateOffset(1, from), "2026-06-16");
     assert.equal(dateOffset(-7, from), "2026-06-08");
+  });
+});
+
+describe("monthPlus", () => {
+  it("adds months and clamps the day", () => {
+    assert.equal(monthPlus("2026-06-10", 1), "2026-07-10");
+    assert.equal(monthPlus("2026-01-31", 1), "2026-02-28");
+    assert.equal(monthPlus("2024-01-31", 1), "2024-02-29");
+    assert.equal(monthPlus("2026-12-15", 1), "2027-01-15");
+    assert.equal(monthPlus("2026-06-10", -1), "2026-05-10");
+    assert.equal(monthPlus("2026-06-10", 0), "2026-06-10");
   });
 });

@@ -222,3 +222,25 @@ describe("boostOverdue and clearSnoozes", () => {
     assert.equal(out[2].snoozedUntil, undefined);
   });
 });
+
+describe("nextDue monthly", () => {
+  it("monthly repeats advance one month from due", () => {
+    assert.equal(
+      nextDue({ due: "2026-01-31", repeat: "monthly" }, "2026-06-10"),
+      "2026-02-28",
+    );
+    assert.equal(
+      nextDue({ due: "2026-06-10", repeat: "monthly" }, "2026-06-10"),
+      "2026-07-10",
+    );
+    assert.equal(nextDue({ repeat: "monthly" }, "2026-06-10"), "2026-07-10");
+    assert.equal(
+      nextDue({ due: "2026-06-10", repeat: "daily" }, "2026-06-10"),
+      "2026-06-11",
+    );
+    assert.equal(
+      nextDue({ due: "2026-06-10", repeat: "weekly" }, "2026-06-10"),
+      "2026-06-17",
+    );
+  });
+});

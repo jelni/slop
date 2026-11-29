@@ -1,4 +1,4 @@
-import { dayPlus, localDay } from "./dates.js";
+import { dayPlus, localDay, monthPlus } from "./dates.js";
 import { taskId } from "./id.js";
 
 export const BUCKETS = [
@@ -76,6 +76,9 @@ export function clearSnoozes(tasks, today) {
 }
 
 export function nextDue(task, today) {
+  if (task.repeat === "monthly") {
+    return monthPlus(task.due || today, 1);
+  }
   return dayPlus(task.due || today, task.repeat === "daily" ? 1 : 7);
 }
 
