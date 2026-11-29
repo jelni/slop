@@ -6964,6 +6964,25 @@ function paletteCommands() {
     { label: "👁 Widget visibility", run: widgetDialog },
     { label: "⌨ Keyboard shortcuts", run: showShortcuts },
     { label: "⏱ Focus timer", run: focusDialog },
+    {
+      label: "⏱ Custom focus length…",
+      run: () => {
+        const input = window.prompt("Focus minutes (1–240):", "25");
+        const minutes = Number(input);
+        if (!Number.isFinite(minutes) || minutes < 1 || minutes > 240) {
+          announce("Enter a whole number between 1 and 240.");
+          return;
+        }
+        focusState = {
+          preset: "custom",
+          phase: "work",
+          remaining: Math.round(minutes * 60),
+          running: false,
+          cycles: 0,
+        };
+        focusDialog();
+      },
+    },
     { label: "🏆 Arcade records", run: arcadeRecords },
     { label: "🏅 Daily challenge", run: dailyChallengeCommand },
     { label: "🛠 Capsule workshop", run: capsuleWorkshop },
