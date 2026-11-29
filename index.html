@@ -3255,6 +3255,48 @@
         background: #68faff26;
         border-color: #68faff66;
       }
+      #quest-chip {
+        color: #ac83ff;
+        font-weight: 600;
+      }
+      body.focus-mode #sale {
+        display: none;
+      }
+      body.focus-mode #workspace > :not(.queue) {
+        display: none;
+      }
+      body.focus-mode .queue .board-hint,
+      body.focus-mode .queue .studio-desk,
+      body.focus-mode .queue .social-actions {
+        display: none;
+      }
+      .stats-list {
+        text-align: left;
+        padding-left: 18px;
+      }
+      @media print {
+        body * {
+          visibility: hidden;
+        }
+        .queue,
+        .queue * {
+          visibility: visible;
+        }
+        .queue {
+          position: absolute;
+          inset: 0;
+          overflow: visible;
+          background: #fff;
+          color: #000;
+        }
+        .queue .board-tools,
+        .queue .controls,
+        .queue .social-actions,
+        .queue form,
+        .queue #surprise-task {
+          display: none;
+        }
+      }
     </style>
   </head>
   <body>
@@ -3346,6 +3388,7 @@
           <div class="streak-strip">
             <span id="daily-streak" role="status"></span>
             <span id="xp-chip" role="status"></span>
+            <span id="quest-chip" role="status"></span>
             <strong class="combo-meter">⚡ Typing combo ×0</strong>
           </div>
           <div
@@ -4860,6 +4903,81 @@
       }
       updateXpChip();
 
+      const questKey = "tasknebula.quest.v1";
+      const questTarget = 3;
+      let quest = { day: "", progress: 0, claimed: false };
+      try {
+        quest = JSON.parse(localStorage.getItem(questKey)) || quest;
+      } catch {
+        quest = { day: "", progress: 0, claimed: false };
+      }
+      function updateQuestChip() {
+        if (quest.day !== localDay()) {
+          quest = { day: localDay(), progress: 0, claimed: false };
+          try {
+            localStorage.setItem(questKey, JSON.stringify(quest));
+          } catch {
+            // Keep the in-memory quest.
+          }
+        }
+        document.querySelector("#quest-chip").textContent = quest.claimed
+          ? "🎯 Daily quest complete · +25 XP"
+          : "🎯 Daily quest: ship " +
+            questTarget +
+            " tasks (" +
+            Math.min(quest.progress, questTarget) +
+            "/" +
+            questTarget +
+            ")";
+      }
+      function progressQuest() {
+        if (quest.day !== localDay()) {
+          quest = { day: localDay(), progress: 0, claimed: false };
+        }
+        quest.progress++;
+        if (quest.progress >= questTarget && !quest.claimed) {
+          quest.claimed = true;
+          awardXp(25);
+          announce("Daily quest complete! +25 XP");
+        }
+        try {
+          localStorage.setItem(questKey, JSON.stringify(quest));
+        } catch {
+          // Keep the in-memory quest.
+        }
+        updateQuestChip();
+      }
+      updateQuestChip();
+
+      const fontKey = "tasknebula.font-scale";
+      const fontScales = [1, 1.12, 1.25];
+      let fontScaleIndex = 0;
+      try {
+        const savedScale = Number(localStorage.getItem(fontKey));
+        if (fontScales.includes(savedScale)) {
+          fontScaleIndex = fontScales.indexOf(savedScale);
+        }
+      } catch {
+        fontScaleIndex = 0;
+      }
+      function applyFontScale() {
+        document.documentElement.style.fontSize =
+          fontScales[fontScaleIndex] * 100 + "%";
+      }
+      function cycleFontScale() {
+        fontScaleIndex = (fontScaleIndex + 1) % fontScales.length;
+        try {
+          localStorage.setItem(fontKey, String(fontScales[fontScaleIndex]));
+        } catch {
+          // Keep the in-memory scale.
+        }
+        applyFontScale();
+        announce(
+          "Text size " + Math.round(fontScales[fontScaleIndex] * 100) + "%",
+        );
+      }
+      applyFontScale();
+
       function dayPlus(day, amount) {
         const date = new Date(day + "T12:00:00");
         date.setDate(date.getDate() + amount);
@@ -6046,6 +6164,7 @@
                   0);
               awardXp(xpGain);
               announce("Shipped “" + task.title + "” · +" + xpGain + " XP");
+              progressQuest();
               if (task.repeat && task.repeat !== "none") {
                 tasks.push({
                   id: taskId(),
@@ -6460,6 +6579,153 @@
         location.reload();
       }
 
+      function exportMarkdown() {
+        const lines = tasks.map(
+          (task) =>
+            "- [" +
+            (task.done ? "x" : " ") +
+            "] " +
+            task.title +
+            (task.due ? " (due " + task.due + ")" : "") +
+            " — " +
+            (task.category || ""),
+        );
+        const blob = new Blob(
+          ["# TaskNebula board\n\n" + lines.join("\n") + "\n"],
+          { type: "text/markdown" },
+        );
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "tasknebula-tasks.md";
+        link.click();
+        URL.revokeObjectURL(url);
+        announce("Tasks exported as Markdown.");
+      }
+
+      function importMarkdown() {
+        const picker = document.createElement("input");
+        picker.type = "file";
+        picker.accept = ".md,.txt,text/markdown,text/plain";
+        picker.onchange = () => {
+          const file = picker.files[0];
+          if (!file) {
+            return;
+          }
+          const reader = new FileReader();
+          reader.onload = () => {
+            let added = 0;
+            for (const line of String(reader.result).split(/\r?\n/)) {
+              const match = /^\s*[-*]\s+\[( |x|X)\]\s+(.+)$/.exec(line);
+              if (match) {
+                tasks.push({
+                  id: taskId(),
+                  title: match[2].trim(),
+                  done: match[1].toLowerCase() === "x",
+                  category: suggestBucket(match[2].trim()),
+                  createdDay: localDay(),
+                  priority: "none",
+                  repeat: "none",
+                });
+                added++;
+              }
+            }
+            if (added) {
+              save();
+              render();
+              announce("Imported " + added + " tasks from Markdown.");
+            } else {
+              announce("No checklist items found in that file.");
+            }
+          };
+          reader.readAsText(file);
+        };
+        picker.click();
+      }
+
+      function longestStreak() {
+        const days = [...doneDays].sort();
+        let best = 0;
+        let run = 0;
+        let previous = null;
+        for (const day of days) {
+          run = previous && dayPlus(previous, 1) === day ? run + 1 : 1;
+          best = Math.max(best, run);
+          previous = day;
+        }
+        return best;
+      }
+
+      function careerStats() {
+        const shipped = tasks.filter((task) => task.done).length;
+        openService(
+          "TN-Analytics · Metrics desk",
+          "Career stats",
+          "Everything the Department of Upward Lines has on file about you.",
+        );
+        const list = document.createElement("ul");
+        list.className = "stats-list";
+        const rows = [
+          ["Tasks tracked", tasks.length],
+          ["Shipped", shipped],
+          ["On deck", tasks.length - shipped],
+          ["Current streak", currentStreak() + " days"],
+          ["Longest streak", longestStreak() + " days"],
+          ["XP · level", xp + " XP · Lv " + levelFor(xp)],
+          [
+            "Badges collected",
+            Object.keys(club.badges).length + " / " + badges.length,
+          ],
+          ["Capsule pity", (club.pity || 0) + " / 10"],
+        ];
+        for (const [label, value] of rows) {
+          const item = document.createElement("li");
+          item.textContent = label + ": " + value;
+          list.append(item);
+        }
+        serviceContent.append(list);
+        serviceButton("Back to the board", closeService, true);
+      }
+
+      function toggleFocusMode() {
+        const on = document.body.classList.toggle("focus-mode");
+        announce(
+          on
+            ? "Focus mode on. Ctrl+K opens the palette to exit."
+            : "Focus mode off.",
+        );
+      }
+
+      function clearShipped() {
+        const shipped = tasks.filter((task) => task.done);
+        if (!shipped.length) {
+          announce("Nothing shipped to clear.");
+          return;
+        }
+        if (
+          !window.confirm(
+            "Move " +
+              shipped.length +
+              " shipped task(s) to the returns desk?",
+          )
+        ) {
+          return;
+        }
+        const ledger = returnsLedger();
+        for (const task of shipped) {
+          ledger.unshift({ task, index: tasks.indexOf(task) });
+        }
+        tasks = tasks.filter((task) => !task.done);
+        save();
+        saveReturns();
+        render();
+        announce(
+          "Cleared " +
+            shipped.length +
+            " shipped tasks. Ctrl+Z restores the latest.",
+        );
+      }
+
       function paletteCommands() {
         const clickTab = (name) => () =>
           tabs.querySelector("[data-filter=" + name + "]").click();
@@ -6490,6 +6756,13 @@
           { label: "💾 Export backup", run: exportBackup },
           { label: "📥 Import backup", run: () => importFile.click() },
           { label: "🗑 Reset all local data", run: resetBoard },
+          { label: "📄 Export tasks as Markdown", run: exportMarkdown },
+          { label: "📥 Import Markdown checklist", run: importMarkdown },
+          { label: "📊 Career stats", run: careerStats },
+          { label: "🔤 Cycle text size", run: cycleFontScale },
+          { label: "🖨 Print board", run: () => window.print() },
+          { label: "🎯 Toggle focus mode", run: toggleFocusMode },
+          { label: "🧹 Clear shipped tasks", run: clearShipped },
         ];
       }
 
@@ -6581,6 +6854,21 @@
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
           event.preventDefault();
           openPalette();
+          return;
+        }
+        if (
+          (event.ctrlKey || event.metaKey) &&
+          event.key.toLowerCase() === "z" &&
+          !typing
+        ) {
+          event.preventDefault();
+          const ledger = returnsLedger().filter(
+            (entry) => !tasks.some((task) => task.id === entry.task.id),
+          );
+          if (ledger.length) {
+            restoreReturn(ledger[0]);
+            announce("Restored “" + ledger[0].task.title + "”");
+          }
           return;
         }
         if (typing || event.ctrlKey || event.metaKey || event.altKey) {
@@ -6718,6 +7006,12 @@
         { name: "Moon Pearl", icon: "🦪", tier: "Rare" },
         { name: "Disco Leviathan", icon: "🐋", tier: "Legendary" },
         { name: "Executive Dolphin", icon: "🐬", tier: "Legendary" },
+        { name: "Cardboard Crab", icon: "🦀", tier: "Common" },
+        { name: "Snail Mailman", icon: "🐌", tier: "Common" },
+        { name: "Land Shark Accountant", icon: "🦈", tier: "Rare" },
+        { name: "Memo Magnet", icon: "🧲", tier: "Rare" },
+        { name: "Bathysphere Baron", icon: "🐋", tier: "Legendary" },
+        { name: "Unidentified Floating Office", icon: "🛸", tier: "Legendary" },
       ];
       const stationId = Array.from(
         crypto.getRandomValues(new Uint8Array(6)),
@@ -6949,7 +7243,11 @@
           if (tierStart >= 2) {
             club.pity = 0;
           }
-          const badge = badges[tierStart + Math.floor(Math.random() * 2)];
+          const tierName = { 0: "Common", 2: "Rare", 4: "Legendary" }[
+            tierStart
+          ];
+          const pool = badges.filter((badge) => badge.tier === tierName);
+          const badge = pool[Math.floor(Math.random() * pool.length)];
           club.badges[badge.name] = (club.badges[badge.name] || 0) + 1;
           if (!club.equipped) {
             club.equipped = badge.name;
