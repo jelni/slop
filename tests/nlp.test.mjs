@@ -120,3 +120,15 @@ describe("hour estimates", () => {
     assert.equal(parsed.title, "deep work");
   });
 });
+
+describe("combined hour+minute estimates", () => {
+  it("parses ~1h30m and keeps ~2h / ~45m working", () => {
+    assert.equal(parseTaskInput("write docs ~1h30m", "2026-06-10").est, 90);
+    assert.equal(parseTaskInput("write docs ~2h", "2026-06-10").est, 120);
+    assert.equal(parseTaskInput("quick ~45m", "2026-06-10").est, 45);
+    assert.equal(
+      parseTaskInput("write docs ~1h30m", "2026-06-10").title,
+      "write docs",
+    );
+  });
+});

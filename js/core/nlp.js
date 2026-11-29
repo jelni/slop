@@ -34,10 +34,13 @@ export function parseTaskInput(text, today = localDay()) {
   });
 
   let est = 0;
-  title = title.replace(/~(\d+)\s*h\b/gi, (match, hours) => {
-    est = Number(hours) * 60;
-    return " ";
-  });
+  title = title.replace(
+    /~(\d+)h(?:\s*(\d{1,2})m)?\b/gi,
+    (match, hours, minutes) => {
+      est = Number(hours) * 60 + Number(minutes || 0);
+      return " ";
+    },
+  );
   title = title.replace(/~(\d+)\s*m\b/gi, (match, minutes) => {
     est = Number(minutes);
     return " ";
