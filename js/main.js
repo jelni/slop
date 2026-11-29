@@ -1423,6 +1423,22 @@ list.addEventListener("dragleave", (event) => {
   }
 });
 list.addEventListener("drop", (event) => {
+  const rowTarget = event.target.closest(".task");
+  if (rowTarget) {
+    const id = event.dataTransfer.getData("text/task-id");
+    const dragged = tasks.find((entry) => entry.id === id);
+    const target = rowTasks.get(rowTarget);
+    if (dragged && target && dragged.id !== target.id) {
+      event.preventDefault();
+      tasks.splice(tasks.indexOf(dragged), 1);
+      tasks.splice(tasks.indexOf(target), 0, dragged);
+      save();
+      render();
+      playCue("move");
+      announce("Reordered “" + dragged.title + "”.");
+      return;
+    }
+  }
   const lane = event.target.closest(".lane");
   if (!lane) {
     return;
