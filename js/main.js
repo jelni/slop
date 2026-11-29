@@ -3019,6 +3019,13 @@ if (groupSelect) {
   groupSelect.value = groupMode;
 }
 spawnRecurringTemplates();
+const hashMatch = /^#task-(.+)$/.exec(location.hash);
+if (hashMatch) {
+  const linked = tasks.find((task) => task.id === hashMatch[1]);
+  if (linked) {
+    locateTask(linked);
+  }
+}
 const snapshotsKey = "tasknebula.snapshots.v1";
 let snapshots = loadJSON(localStorage, snapshotsKey, []);
 snapshots = pushSnapshot(snapshots, boardSnapshot(tasks, localDay()));
@@ -7089,6 +7096,26 @@ function paletteCommands() {
           announce("Copied “" + task.title + "”.");
         } catch {
           announce("Clipboard blocked.");
+        }
+      },
+    },
+    {
+      label: "🔗 Copy focused task link",
+      run: async () => {
+        const row = document.activeElement?.closest?.(".task");
+        const task = row && rowTasks.get(row);
+        if (!task) {
+          announce("Focus a task card first (j/k).");
+          return;
+        }
+        const url =
+          location.href.split("#")[0] + "#task-" + encodeURIComponent(task.id);
+        history.replaceState(null, "", "#task-" + encodeURIComponent(task.id));
+        try {
+          await navigator.clipboard.writeText(url);
+          announce("Link copied.");
+        } catch {
+          announce("Link: " + url);
         }
       },
     },
