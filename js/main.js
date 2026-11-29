@@ -2086,6 +2086,18 @@ function render() {
       };
     }
     const priorityBadge = row.querySelector(".priority");
+    priorityBadge.style.cursor = "pointer";
+    priorityBadge.title = "Click to cycle priority";
+    priorityBadge.onclick = () => {
+      const order = ["none", "low", "medium", "high"];
+      task.priority =
+        order[(order.indexOf(task.priority || "none") + 1) % order.length];
+      task.touchedDay = localDay();
+      logActivity("edit", task.title, task);
+      save();
+      render();
+      announce("Priority: " + task.priority);
+    };
     if (task.priority && task.priority !== "none") {
       priorityBadge.hidden = false;
       priorityBadge.classList.add("p-" + task.priority);
