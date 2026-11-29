@@ -26,6 +26,9 @@ import { textMatches } from "./core/search.js";
 import { dependentsOf, isBlocked } from "./core/dependencies.js";
 import { buildWebhookPayload, validateWebhookUrl } from "./core/webhooks.js";
 import { DEFAULT_FLAGS, isEnabled, toggleFlag } from "./core/flags.js";
+import { QUESTIONS, pickQuestions } from "./core/trivia.js";
+import { bossState } from "./core/boss.js";
+import { AD_PACES, adDelayMs, paceByIndex } from "./core/ads.js";
 
 const params = new URLSearchParams(location.search);
 let boardId = params.get("board") || "";
@@ -1538,6 +1541,13 @@ function render() {
       priorityBadge.classList.add("p-" + task.priority);
       priorityBadge.textContent =
         { low: "LOW", medium: "MED", high: "HIGH" }[task.priority] || "";
+    }
+    const bossBadge = row.querySelector(".boss");
+    const boss = bossState(task);
+    if (boss.isBoss && !task.done) {
+      bossBadge.hidden = false;
+      bossBadge.textContent = "👹 boss " + boss.hp + "/" + boss.max;
+      bossBadge.title = "Defeat by completing all subtasks";
     }
     const blockedBadge = row.querySelector(".blocked");
     if (isBlocked(task, tasks)) {
@@ -5184,6 +5194,57 @@ document.querySelector("#jump-to-cart").onclick = () => {
     renderLamps();
   }
 
+  function startTrivia() {
+    const questions = pickQuestions(QUESTIONS, Math.random, 5);
+    let index = 0;
+    let correct = 0;
+    beginBoard(
+      1,
+      "Five reef trivia questions. Wrong answers are legally binding.",
+    );
+    const statusLine = document.createElement("p");
+    board.append(statusLine);
+    function renderQuestion() {
+      const question = questions[index];
+      board.querySelectorAll("button").forEach((button) => button.remove());
+      statusLine.textContent =
+        "Q" + (index + 1) + "/" + questions.length + " · " + question.q;
+      for (const [optionIndex, option] of question.options.entries()) {
+        const button = document.createElement("button");
+        button.className = "action";
+        button.style.cssText = "width:100%;margin:.3rem 0";
+        button.textContent = option;
+        button.onclick = () => {
+          if (optionIndex === question.answer) {
+            correct++;
+            statusLine.textContent = "Correct. The dolphin nods.";
+          } else {
+            statusLine.textContent =
+              "Wrong. Correct answer: " + question.options[question.answer];
+          }
+          index++;
+          if (index < questions.length) {
+            renderQuestion();
+          } else {
+            board.querySelectorAll("button").forEach((b) => b.remove());
+            statusLine.textContent =
+              "Trivia complete: " + correct + "/" + questions.length;
+            score.textContent = correct + "/" + questions.length;
+            const xpEarned = correct * 4;
+            awardXp(xpEarned);
+            status.textContent =
+              correct === questions.length
+                ? "Perfect. The reef applauds."
+                : "The reef has noted your score.";
+            finished = true;
+          }
+        };
+        board.append(button);
+      }
+    }
+    renderQuestion();
+  }
+
   const puzzles = {
     mines: startMines,
     sudoku: startSudoku,
@@ -5191,6 +5252,7 @@ document.querySelector("#jump-to-cart").onclick = () => {
     memory: startMemory,
     lights: startLights,
     reaction: startReaction,
+    trivia: startTrivia,
   };
   function showPuzzleMode(active) {
     puzzleControls.hidden = !active;
@@ -5452,6 +5514,21 @@ let spawnTimer = null;
 let standbyAds = 10;
 let racePace = 1;
 let slowdownAt = 0;
+const adPaceKey = KEYS.adPace;
+const adPaceSlider = document.querySelector("#ad-pace");
+let adPaceIndex = Number(loadJSON(localStorage, adPaceKey, 1));
+if (!Number.isInteger(adPaceIndex)) {
+  adPaceIndex = 1;
+}
+adPaceSlider.value = String(adPaceIndex);
+adPaceSlider.oninput = () => {
+  adPaceIndex = Number(adPaceSlider.value);
+  saveJSON(localStorage, adPaceKey, adPaceIndex);
+  announce("Ad pace: " + paceByIndex(adPaceIndex).label);
+};
+function adSpeed() {
+  return paceByIndex(adPaceIndex).speed;
+}
 
 function applyAdPace(slot) {
   for (const animation of slot.getAnimations()) {
@@ -5554,7 +5631,7 @@ function airNextAd() {
     spawnAd();
   }
   updateAdScore();
-  spawnTimer = setTimeout(airNextAd, 1600 / racePace);
+  spawnTimer = setTimeout(airNextAd, adDelayMs(1600 / racePace, adSpeed()));
 }
 
 function closeAd(slot) {

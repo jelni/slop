@@ -220,6 +220,7 @@
             <button class="secondary" data-puzzle="memory">Memory</button>
             <button class="secondary" data-puzzle="lights">Lights Out</button>
             <button class="secondary" data-puzzle="reaction">Reaction time</button>
+            <button class="secondary" data-puzzle="trivia">Trivia</button>
           </div>
         </section>
         <aside class="studio-spot sponsor-strip" data-spot="2"></aside>
@@ -529,6 +530,9 @@
       </footer>
     </main>
     <div id="ad-airspace"></div>
+    <label
+      >Ad pace<input type="range" id="ad-pace" min="0" max="2" step="1" value="1"
+    /></label>
     <output id="ad-score"></output>
     <dialog id="ad-victory" aria-labelledby="ad-victory-title">
       <span class="label">TN Display Network · End of broadcast</span>
@@ -1377,6 +1381,7 @@
         <time hidden></time>
         <small class="priority" hidden></small>
         <small class="blocked" hidden>🔒</small>
+        <small class="boss" hidden></small>
         <small class="tags" hidden></small>
         <div class="subtasks" hidden></div>
         <small class="age" hidden></small>

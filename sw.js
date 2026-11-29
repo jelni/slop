@@ -20,6 +20,9 @@ const ASSETS = [
   "./js/core/dependencies.js",
   "./js/core/webhooks.js",
   "./js/core/flags.js",
+  "./js/core/trivia.js",
+  "./js/core/boss.js",
+  "./js/core/ads.js",
 ];
 
 self.addEventListener("install", (event) => {
