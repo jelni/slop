@@ -12155,10 +12155,6 @@ saveJSON(localStorage, snapshotsKey, snapshots);
 applyLocale();
 applyComfort();
 applySplit();
-if (!lastBackup || Date.now() - lastBackup > 86400000) {
-  exportBackup();
-  saveJSON(localStorage, lastBackupKey, Date.now());
-}
 if (lastLogin !== todayLogin) {
   saveJSON(localStorage, lastLoginKey, todayLogin);
   awardCoins(10);
