@@ -57,6 +57,7 @@ import {
 import { themeVars } from "./core/theme.js";
 import { moveIndex } from "./core/keys.js";
 import { bestFor, recordGameScore, totalGames } from "./core/scores.js";
+import { dailyChallenge } from "./core/arcade.js";
 import { KEYS, loadJSON, makeBoardKey, saveJSON } from "./core/storage.js";
 import { parseTaskInput } from "./core/nlp.js";
 import { matchesFilter } from "./core/filters.js";
@@ -659,6 +660,8 @@ document.addEventListener("animationstart", (event) => {
 
 const scoresKey = "tasknebula.game-scores.v1";
 let gameScores = loadJSON(localStorage, scoresKey, {});
+let arcadeMuted = false;
+let practiceMode = false;
 
 const fontKey = "tasknebula.font-scale";
 const fontScales = [1, 1.12, 1.25];
@@ -1040,6 +1043,9 @@ function playNote(
 }
 
 async function playCue(name) {
+  if (arcadeMuted) {
+    return;
+  }
   const context = await soundContext();
   if (!context) {
     return;
@@ -4275,6 +4281,35 @@ function arcadeRecords() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function dailyChallengeCommand() {
+  const challenge = dailyChallenge(localDay());
+  const canvasGame = challenge.game === "snake" || challenge.game === "blocks";
+  const button = document.querySelector(
+    (canvasGame ? "[data-game=" : "[data-puzzle=") +
+      '"' +
+      challenge.game +
+      '"]',
+  );
+  openService(
+    "🏅 Daily challenge · " + challenge.date,
+    "Today's cabinet: " + challenge.game,
+    "Picked deterministically from seed " +
+      challenge.seed +
+      ". Open the cabinet and press Start — practice mode is off, so a strong run lands on the records board.",
+  );
+  if (button) {
+    serviceButton(
+      "Open the cabinet",
+      () => {
+        closeService();
+        button.click();
+      },
+      true,
+    );
+  }
+  serviceButton("Back to the board", closeService);
+}
+
 function capsuleWorkshop() {
   openService(
     "🛠 Capsule workshop",
@@ -5345,6 +5380,7 @@ function paletteCommands() {
     { label: "⏩ Cycle animation speed", run: () => cycleTheme("speed") },
     { label: "⌨ Keyboard shortcuts", run: showShortcuts },
     { label: "🏆 Arcade records", run: arcadeRecords },
+    { label: "🏅 Daily challenge", run: dailyChallengeCommand },
     { label: "🛠 Capsule workshop", run: capsuleWorkshop },
     { label: "📊 Charts & pace prediction", run: chartsDialog },
     ...(readOnly
@@ -6163,6 +6199,10 @@ document.querySelector("#jump-to-cart").onclick = () => {
     state = "over";
     status.textContent = message;
     run.textContent = "Play again";
+    if (mode && !practiceMode && Number.isFinite(points)) {
+      gameScores = recordGameScore(gameScores, mode, points);
+      saveJSON(localStorage, scoresKey, gameScores);
+    }
   }
 
   function tile(x, y, color) {
@@ -6492,7 +6532,7 @@ document.querySelector("#jump-to-cart").onclick = () => {
     status.textContent = message;
     playCue("complete");
     const value = Number.parseFloat(score.textContent);
-    if (mode && Number.isFinite(value)) {
+    if (mode && !practiceMode && Number.isFinite(value)) {
       gameScores = recordGameScore(gameScores, mode, value);
       saveJSON(localStorage, scoresKey, gameScores);
     }
@@ -7233,7 +7273,26 @@ document.querySelector("#jump-to-cart").onclick = () => {
     };
   }
   cabinet.querySelector("#arcade-exit").onclick = () => cabinet.close();
-  cabinet.addEventListener("close", pause);
+  const muteButton = cabinet.querySelector("#arcade-mute");
+  const practiceButton = cabinet.querySelector("#arcade-practice");
+  muteButton.onclick = () => {
+    arcadeMuted = !arcadeMuted;
+    muteButton.textContent = arcadeMuted ? "🔇" : "🔊";
+    muteButton.setAttribute("aria-pressed", String(arcadeMuted));
+  };
+  practiceButton.onclick = () => {
+    practiceMode = !practiceMode;
+    practiceButton.setAttribute("aria-pressed", String(practiceMode));
+    status.textContent = practiceMode ? "Practice mode — scores not saved" : "";
+  };
+  cabinet.addEventListener("close", () => {
+    arcadeMuted = false;
+    practiceMode = false;
+    muteButton.textContent = "🔊";
+    muteButton.setAttribute("aria-pressed", "false");
+    practiceButton.setAttribute("aria-pressed", "false");
+    pause();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       pause();

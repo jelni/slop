@@ -61,6 +61,7 @@ const ASSETS = [
   "./js/core/migrate.js",
   "./js/core/ics.js",
   "./js/core/wrapped.js",
+  "./js/core/arcade.js",
 ];
 
 self.addEventListener("install", (event) => {
