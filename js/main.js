@@ -5155,7 +5155,7 @@ function showShortcuts() {
   openService(
     "⌨ Keyboard shortcuts",
     "Hands on deck",
-    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · f — focus timer · g — group mode · t — accent · m — sound · q — quick filters · h — horoscope · a — next actionable · x — complete focused · c — clear search · Esc — close dialogs",
+    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · f — focus timer · g — group mode · t — accent · m — sound · q — quick filters · h — horoscope · a — next actionable · 1/2/3 — priority · x — complete focused · c — clear search · Esc — close dialogs",
   );
   serviceButton("Back to the board", closeService, true);
 }
@@ -6984,6 +6984,18 @@ document.addEventListener("keydown", (event) => {
   } else if (event.key.toLowerCase() === "a") {
     event.preventDefault();
     nextActionableCommand();
+  } else if (["1", "2", "3"].includes(event.key)) {
+    const row = document.activeElement?.closest?.(".task");
+    const task = row && rowTasks.get(row);
+    if (task) {
+      event.preventDefault();
+      task.priority = ["high", "medium", "low"][Number(event.key) - 1];
+      task.touchedDay = localDay();
+      logActivity("edit", task.title, task);
+      save();
+      render();
+      announce("Priority: " + task.priority);
+    }
   } else if (event.key === "x") {
     const row = document.activeElement?.closest?.(".task");
     if (row && rowTasks.has(row)) {
