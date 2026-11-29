@@ -15,7 +15,7 @@ import {
   taskOfTheDay,
 } from "./core/tasks.js";
 import { GROUP_MODES, STATUS_LANES, laneKeyFor } from "./core/groups.js";
-import { boardHealth } from "./core/health.js";
+import { boardHealth, boardHealthBreakdown } from "./core/health.js";
 import {
   SNOOZE_PRESETS,
   nextDueTasks,
@@ -4977,6 +4977,29 @@ function snapshotsDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function healthDialog() {
+  const breakdown = boardHealthBreakdown(tasks, currentStreak(), localDay());
+  openService(
+    "💚 Board health",
+    "Score " + breakdown.score + "/100",
+    breakdown.done +
+      "/" +
+      breakdown.total +
+      " shipped · " +
+      breakdown.overdue +
+      " overdue.",
+  );
+  const listEl = document.createElement("ul");
+  listEl.className = "stats-list";
+  for (const part of breakdown.parts) {
+    const item = document.createElement("li");
+    item.textContent = part.label + ": " + part.value + "/" + part.max;
+    listEl.append(item);
+  }
+  serviceContent.append(listEl);
+  serviceButton("Back to the board", closeService, true);
+}
+
 function spawnRecurringTemplates() {
   const result = recurringDue(templates, localDay());
   if (!result.toSpawn.length) {
@@ -6611,6 +6634,7 @@ function paletteCommands() {
     { label: "🛠 Capsule workshop", run: capsuleWorkshop },
     { label: "📊 Charts & pace prediction", run: chartsDialog },
     { label: "📸 Board snapshots", run: snapshotsDialog },
+    { label: "💚 Board health breakdown", run: healthDialog },
     ...(readOnly
       ? []
       : [{ label: "🔗 Publish read-only link", run: publishSnapshot }]),
