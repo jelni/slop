@@ -26,6 +26,7 @@ export const KEYS = {
   mood: "tasknebula.mood.v1",
   energy: "tasknebula.energy",
   split: "tasknebula.split",
+  petCare: "tasknebula.pet-care.v1",
 };
 
 export function makeBoardKey(boardId) {

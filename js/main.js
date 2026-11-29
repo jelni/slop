@@ -85,7 +85,18 @@ import { formatHistory, recordEdit } from "./core/history.js";
 import { storageReport, totalBytes } from "./core/privacy.js";
 import { milestoneHit, nextMilestone } from "./core/milestones.js";
 import { rankFor } from "./core/ranks.js";
-import { nextPetStage, petStage } from "./core/pet.js";
+import {
+  PET_OUTFITS,
+  careDecay,
+  defaultPetCare,
+  nextOutfitId,
+  nextPetStage,
+  outfitFor,
+  petCareAction,
+  petDisplay,
+  petMood,
+  petStage,
+} from "./core/pet.js";
 import {
   habitSuggestion,
   mvpCategory,
@@ -4899,20 +4910,60 @@ function petDialog() {
   const streak = currentStreak();
   const stage = petStage(streak);
   const next = nextPetStage(streak);
+  petCare = careDecay(petCare, localDay());
+  saveJSON(localStorage, petKey, petCare);
+  const mood = petMood(petCare);
+  const outfit = outfitFor(petCare);
   openService(
     "🐾 Reef pet",
-    stage.emoji + " " + stage.name,
-    next
+    petDisplay(petCare, stage) + " " + stage.name,
+    (next
       ? "Next stage: " +
-          next.emoji +
-          " " +
-          next.name +
-          " at " +
-          next.minStreak +
-          " days."
-      : "Your pet has reached its final form.",
+        next.emoji +
+        " " +
+        next.name +
+        " at " +
+        next.minStreak +
+        " days. "
+      : "Your pet has reached its final form. ") +
+      "Mood: " +
+      mood.emoji +
+      " " +
+      mood.label +
+      ".",
   );
-  serviceButton("Back to the board", closeService, true);
+  const stats = document.createElement("ul");
+  stats.className = "stats-list";
+  for (const [label, value] of [
+    ["Fullness", petCare.fullness],
+    ["Cleanliness", petCare.cleanliness],
+    ["Happiness", petCare.happiness],
+  ]) {
+    const item = document.createElement("li");
+    item.textContent = label + " " + value + "/100";
+    stats.append(item);
+  }
+  const outfitItem = document.createElement("li");
+  outfitItem.textContent = "Outfit: " + outfit.name;
+  stats.append(outfitItem);
+  serviceContent.append(stats);
+  const care = (action) => () => {
+    petCare = petCareAction(petCare, action, localDay());
+    saveJSON(localStorage, petKey, petCare);
+    playCue("add");
+    closeService();
+    petDialog();
+  };
+  serviceButton("🍤 Feed", care("feed"), true);
+  serviceButton("🫧 Groom", care("groom"));
+  serviceButton("🎾 Play", care("play"));
+  serviceButton("👕 Outfit: " + outfit.name, () => {
+    petCare.outfit = nextOutfitId(petCare.outfit);
+    saveJSON(localStorage, petKey, petCare);
+    closeService();
+    petDialog();
+  });
+  serviceButton("Back to the board", closeService);
 }
 
 function horoscopeDialog() {
@@ -5136,6 +5187,10 @@ function skillTreeDialog() {
 
 const moodKey = KEYS.mood;
 let moodLog = loadJSON(localStorage, moodKey, []);
+const petKey = KEYS.petCare;
+let petCare =
+  loadJSON(localStorage, petKey, null) || defaultPetCare(localDay());
+petCare = careDecay(petCare, localDay());
 const energyKey = KEYS.energy;
 const ENERGY_LEVELS = ["low", "medium", "high"];
 let energy = loadJSON(localStorage, energyKey, "medium");
