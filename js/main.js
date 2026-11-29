@@ -5532,7 +5532,7 @@ function showShortcuts() {
   openService(
     "⌨ Keyboard shortcuts",
     "Hands on deck",
-    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · f — focus timer · g — group mode · t — accent · m — sound · q — quick filters · h — horoscope · a — next actionable · 1/2/3 — priority · x — complete focused · c — clear search · Esc — close dialogs",
+    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · f — focus timer · g — group mode · t — accent · m — sound · q — quick filters · h — horoscope · p — pause focus timer · a — next actionable · 1/2/3 — priority · x — complete focused · c — clear search · Esc — close dialogs",
   );
   serviceButton("Back to the board", closeService, true);
 }
@@ -7671,6 +7671,19 @@ document.addEventListener("keydown", (event) => {
       save();
       render();
       announce("Priority: " + task.priority);
+    }
+  } else if (event.key.toLowerCase() === "p") {
+    if (focusState.running || focusDialogOpen) {
+      event.preventDefault();
+      focusState = { ...focusState, running: !focusState.running };
+      if (focusState.running) {
+        focusTimerId = setInterval(focusStep, 1000);
+      } else {
+        stopFocusTimer();
+      }
+      announce(
+        focusState.running ? "Focus timer resumed." : "Focus timer paused.",
+      );
     }
   } else if (event.key === "x") {
     const row = document.activeElement?.closest?.(".task");
