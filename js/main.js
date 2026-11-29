@@ -1191,7 +1191,7 @@ function playNote(
 }
 
 async function playCue(name) {
-  if (arcadeMuted) {
+  if (arcadeMuted || (quietOn && quietHours(new Date(), quietStart, 8))) {
     return;
   }
   const context = await soundContext();
