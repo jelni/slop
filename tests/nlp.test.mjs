@@ -90,3 +90,24 @@ describe("relative day phrases", () => {
     );
   });
 });
+
+describe("eod/eow/weekend shortcuts", () => {
+  const TODAY = "2026-06-10"; // Wednesday
+  it("eod means today", () => {
+    const parsed = parseTaskInput("send report eod", TODAY);
+    assert.equal(parsed.due, TODAY);
+    assert.equal(parsed.title, "send report");
+  });
+  it("eow means this coming Friday", () => {
+    assert.equal(parseTaskInput("invoice eow", TODAY).due, "2026-06-12");
+    assert.equal(parseTaskInput("invoice eow", "2026-06-12").due, "2026-06-19");
+    assert.equal(parseTaskInput("invoice eow", "2026-06-13").due, "2026-06-19");
+  });
+  it("weekend means this coming Saturday", () => {
+    assert.equal(parseTaskInput("hike weekend", TODAY).due, "2026-06-13");
+    assert.equal(
+      parseTaskInput("hike weekend", "2026-06-13").due,
+      "2026-06-20",
+    );
+  });
+});

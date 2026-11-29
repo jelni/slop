@@ -44,7 +44,7 @@ export function parseTaskInput(text, today = localDay()) {
   const inDays = /\bin (\d{1,3}) days?\b/i.exec(title);
   const nextWeek = /\bnext week\b/i.exec(title);
   const keyword =
-    /\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.exec(
+    /\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|eod|eow|weekend)\b/i.exec(
       title,
     );
   if (explicit) {
@@ -58,10 +58,16 @@ export function parseTaskInput(text, today = localDay()) {
     title = title.replace(nextWeek[0], " ");
   } else if (keyword) {
     const word = keyword[1].toLowerCase();
-    if (word === "today") {
+    if (word === "today" || word === "eod") {
       due = today;
     } else if (word === "tomorrow") {
       due = dayPlus(today, 1);
+    } else if (word === "eow") {
+      const weekday = new Date(today + "T12:00:00").getDay();
+      due = dayPlus(today, (5 - weekday + 7) % 7 || 7);
+    } else if (word === "weekend") {
+      const weekday = new Date(today + "T12:00:00").getDay();
+      due = dayPlus(today, (6 - weekday + 7) % 7 || 7);
     } else {
       const weekday = new Date(today + "T12:00:00").getDay();
       const delta = (WEEKDAYS.indexOf(word) - weekday + 7) % 7;
