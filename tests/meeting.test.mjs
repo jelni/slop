@@ -34,6 +34,7 @@ test("agendaProgress is a clamped ratio", () => {
 
 test("meetingElapsedLabel formats minutes", () => {
   assert.equal(meetingElapsedLabel(null, 1000), "not started");
-  assert.equal(meetingElapsedLabel(0, 0), "0 min elapsed");
-  assert.equal(meetingElapsedLabel(0, 65 * 60000), "65 min elapsed");
+  assert.equal(meetingElapsedLabel(0, 0), "not started");
+  assert.equal(meetingElapsedLabel(1000, 1000), "0 min elapsed");
+  assert.equal(meetingElapsedLabel(1000, 1000 + 65 * 60000), "65 min elapsed");
 });
