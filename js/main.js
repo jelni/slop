@@ -3743,7 +3743,13 @@ function toggleGroupMode() {
 }
 
 const appearanceKey = "tasknebula.appearance";
-const appearances = ["default", "light", "high-contrast", "colorblind-safe"];
+const appearances = [
+  "default",
+  "light",
+  "high-contrast",
+  "colorblind-safe",
+  "auto",
+];
 let appearanceIndex = 0;
 try {
   const savedAppearance = localStorage.getItem(appearanceKey);
@@ -3754,13 +3760,24 @@ try {
   appearanceIndex = 0;
 }
 function applyAppearance() {
-  const name = appearances[appearanceIndex];
+  let name = appearances[appearanceIndex];
+  if (name === "auto") {
+    name = window.matchMedia?.("(prefers-color-scheme: light)").matches
+      ? "light"
+      : "default";
+  }
   if (name === "default") {
     delete document.body.dataset.appearance;
   } else {
     document.body.dataset.appearance = name;
   }
 }
+const schemeQuery = window.matchMedia?.("(prefers-color-scheme: light)");
+schemeQuery?.addEventListener?.("change", () => {
+  if (appearances[appearanceIndex] === "auto") {
+    applyAppearance();
+  }
+});
 function cycleAppearance() {
   appearanceIndex = (appearanceIndex + 1) % appearances.length;
   try {
@@ -6429,6 +6446,19 @@ function paletteCommands() {
     { label: "⏱ Focus on next actionable task", run: focusNextCommand },
     { label: "🗂 Collapse/expand all lanes", run: toggleAllLanes },
     { label: "🔍 Recent searches", run: searchHistoryDialog },
+    {
+      label: "🖥 Follow system theme",
+      run: () => {
+        appearanceIndex = appearances.indexOf("auto");
+        try {
+          localStorage.setItem(appearanceKey, "auto");
+        } catch {
+          // Keep the in-memory choice.
+        }
+        applyAppearance();
+        announce("Appearance: auto (follows system theme).");
+      },
+    },
     { label: "🧍 Cycle card density", run: cycleDensity },
     {
       label:
