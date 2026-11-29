@@ -6788,6 +6788,53 @@ function paletteCommands() {
       },
     },
     {
+      label: "🗄 Archive a whole lane…",
+      run: () => {
+        const name = window.prompt(
+          "Archive every task in lane (current group mode: " + groupMode + "):",
+          "",
+        );
+        const lane = (name || "").trim();
+        if (!lane) {
+          return;
+        }
+        const today = localDay();
+        const affected = tasks.filter(
+          (task) => laneKeyFor(task, groupMode, today) === lane,
+        );
+        if (!affected.length) {
+          announce("No tasks in lane “" + lane + "”.");
+          return;
+        }
+        if (
+          !window.confirm(
+            "Archive " +
+              affected.length +
+              " task(s) from “" +
+              lane +
+              "”? Ctrl+Z restores.",
+          )
+        ) {
+          return;
+        }
+        const ledger = returnsLedger();
+        for (const task of affected) {
+          ledger.unshift({ task, index: tasks.indexOf(task) });
+          logActivity("delete", task.title, task);
+        }
+        tasks = tasks.filter(
+          (task) => laneKeyFor(task, groupMode, today) !== lane,
+        );
+        save();
+        saveReturns();
+        render();
+        playCue("move");
+        announce(
+          "Archived " + affected.length + " task(s) from “" + lane + "”.",
+        );
+      },
+    },
+    {
       label: "🎟 Reroll task of the day",
       run: () => {
         totdState.salt++;
