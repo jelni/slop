@@ -6596,6 +6596,47 @@ function paletteCommands() {
     },
     { label: "📋 Meeting mode", run: meetingDialog },
     { label: "🎯 Next actionable task", run: nextActionableCommand },
+    {
+      label: "🎲 Jump to a random open task",
+      run: () => {
+        const open = tasks.filter((task) => !task.done);
+        if (!open.length) {
+          announce("Nothing open.");
+          return;
+        }
+        const pick = open[Math.floor(Math.random() * open.length)];
+        locateTask(pick);
+        announce("Random pick: “" + pick.title + "”");
+      },
+    },
+    {
+      label: "📋 Copy board summary",
+      run: async () => {
+        const today = localDay();
+        const open = tasks.filter((task) => !task.done);
+        const overdue = open.filter(
+          (task) => task.due && task.due < today,
+        ).length;
+        const text =
+          "TaskNebula board (" +
+          today +
+          "): " +
+          tasks.length +
+          " total, " +
+          (tasks.length - open.length) +
+          " shipped, " +
+          open.length +
+          " open, " +
+          overdue +
+          " overdue.";
+        try {
+          await navigator.clipboard.writeText(text);
+          announce("Board summary copied.");
+        } catch {
+          announce("Clipboard blocked — " + text);
+        }
+      },
+    },
     { label: "⏱ Focus on next actionable task", run: focusNextCommand },
     { label: "🗂 Collapse/expand all lanes", run: toggleAllLanes },
     { label: "🔍 Recent searches", run: searchHistoryDialog },
