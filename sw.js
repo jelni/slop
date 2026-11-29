@@ -75,6 +75,7 @@ const ASSETS = [
   "./js/core/tags.js",
   "./js/core/quickfilters.js",
   "./js/core/shuffle.js",
+  "./js/core/meeting.js",
 ];
 
 self.addEventListener("install", (event) => {

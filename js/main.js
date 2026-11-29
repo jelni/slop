@@ -98,6 +98,7 @@ import { dropOnLane } from "./core/dnd.js";
 import { tagCounts, tagQuery, untaggedCount } from "./core/tags.js";
 import { QUICK_FILTERS } from "./core/quickfilters.js";
 import { shuffleTasks } from "./core/shuffle.js";
+import { meetingElapsedLabel, notesToTasks } from "./core/meeting.js";
 import {
   addHabit,
   habitStats,
@@ -1472,6 +1473,7 @@ function closeService() {
 service.addEventListener("close", () => {
   focusDialogOpen = false;
   stopFocusTimer();
+  stopMeetingTimer();
 });
 
 const returnsByBoard = new Map();
@@ -4713,6 +4715,66 @@ function quickFiltersDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function stopMeetingTimer() {
+  if (meetingTimerId) {
+    clearInterval(meetingTimerId);
+    meetingTimerId = null;
+  }
+}
+
+function meetingDialog() {
+  stopMeetingTimer();
+  openService(
+    "📋 Meeting mode",
+    "Notes & timer",
+    meetingElapsedLabel(meetingStartedAt, Date.now()) +
+      " — write notes, then turn each line into a task.",
+  );
+  const field = document.createElement("textarea");
+  field.rows = 8;
+  field.value = loadJSON(localStorage, meetingNotesKey, "");
+  field.placeholder = "Agenda…\n- topic one\n- [ ] decision needed";
+  field.setAttribute("aria-label", "Meeting notes");
+  field.style.width = "100%";
+  field.oninput = () => saveJSON(localStorage, meetingNotesKey, field.value);
+  serviceContent.append(field);
+  serviceButton(
+    meetingStartedAt ? "⏸ Stop timer" : "▶ Start timer",
+    () => {
+      if (meetingStartedAt) {
+        meetingStartedAt = 0;
+        stopMeetingTimer();
+      } else {
+        meetingStartedAt = Date.now();
+        meetingTimerId = setInterval(() => {
+          if (service.open) {
+            document.querySelector("#service-title").textContent =
+              meetingElapsedLabel(meetingStartedAt, Date.now());
+          }
+        }, 30000);
+      }
+      closeService();
+      meetingDialog();
+    },
+    true,
+  );
+  serviceButton("➕ Turn notes into tasks", () => {
+    const created = notesToTasks(field.value);
+    for (const title of created) {
+      addTask(title, input);
+    }
+    if (created.length) {
+      field.value = "";
+      saveJSON(localStorage, meetingNotesKey, "");
+      announce(created.length + " task(s) created from notes.");
+    } else {
+      announce("No notes to convert.");
+    }
+    closeService();
+  });
+  serviceButton("Back to the board", closeService);
+}
+
 function spawnRecurringTemplates() {
   const result = recurringDue(templates, localDay());
   if (!result.toSpawn.length) {
@@ -5913,6 +5975,9 @@ let templates = loadJSON(localStorage, templatesKey, {});
 let selectedIds = new Set();
 const habitsKey = "tasknebula.habits.v1";
 let habits = loadJSON(localStorage, habitsKey, {});
+const meetingNotesKey = "tasknebula.meeting-notes.v1";
+let meetingStartedAt = 0;
+let meetingTimerId = null;
 const energyKey = KEYS.energy;
 const ENERGY_LEVELS = ["low", "medium", "high"];
 let energy = loadJSON(localStorage, energyKey, "medium");
@@ -6267,6 +6332,7 @@ function paletteCommands() {
         announce("Board shuffled.");
       },
     },
+    { label: "📋 Meeting mode", run: meetingDialog },
     { label: "🧍 Cycle card density", run: cycleDensity },
     {
       label:
