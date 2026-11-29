@@ -6715,6 +6715,38 @@ function paletteCommands() {
     { label: "🗄 Auto-archive shipped (>30d)", run: () => autoArchive(30) },
     { label: "🧹 Archive all shipped now", run: () => autoArchive(0) },
     {
+      label: "🧨 Delete all tasks (keep settings)",
+      run: () => {
+        if (
+          !window.confirm(
+            "Delete every task on this board? Settings, streak and scores are kept.",
+          )
+        ) {
+          return;
+        }
+        tasks = [];
+        save();
+        render();
+        announce("Board cleared.");
+      },
+    },
+    {
+      label: "🌱 Load demo tasks",
+      run: () => {
+        const demo = [
+          "Try the command palette (Ctrl+K) today",
+          "Set a task as recurring !p1",
+          "Play one arcade game #fun",
+          "Log your mood 🌡",
+          "Drag a task to another lane",
+        ];
+        for (const title of demo) {
+          addTask(title, input);
+        }
+        announce("Demo tasks added.");
+      },
+    },
+    {
       label: "⚡ Boost overdue tasks to high",
       run: () => {
         const before = tasks.filter(
