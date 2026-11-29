@@ -41,6 +41,8 @@ export function parseTaskInput(text, today = localDay()) {
 
   let due = "";
   const explicit = /@(\d{4}-\d{2}-\d{2})\b/.exec(title);
+  const inDays = /\bin (\d{1,3}) days?\b/i.exec(title);
+  const nextWeek = /\bnext week\b/i.exec(title);
   const keyword =
     /\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.exec(
       title,
@@ -48,6 +50,12 @@ export function parseTaskInput(text, today = localDay()) {
   if (explicit) {
     due = explicit[1];
     title = title.replace(explicit[0], " ");
+  } else if (inDays) {
+    due = dayPlus(today, Math.min(365, Number(inDays[1])));
+    title = title.replace(inDays[0], " ");
+  } else if (nextWeek) {
+    due = dayPlus(today, 7);
+    title = title.replace(nextWeek[0], " ");
   } else if (keyword) {
     const word = keyword[1].toLowerCase();
     if (word === "today") {

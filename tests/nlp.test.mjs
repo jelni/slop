@@ -62,3 +62,31 @@ describe("parseTaskInput estimates", () => {
     assert.equal(parseTaskInput("plain task", TODAY).est, 0);
   });
 });
+
+describe("relative day phrases", () => {
+  const TODAY = "2026-06-10";
+  it("parses in N days", () => {
+    assert.equal(
+      parseTaskInput("file taxes in 3 days", TODAY).due,
+      "2026-06-13",
+    );
+    assert.equal(parseTaskInput("call in 1 day", TODAY).due, "2026-06-11");
+    assert.equal(
+      parseTaskInput("someday in 400 days", TODAY).due,
+      "2027-06-10",
+    );
+    const parsed = parseTaskInput("file taxes in 3 days", TODAY);
+    assert.equal(parsed.title, "file taxes");
+  });
+  it("parses next week as +7", () => {
+    const parsed = parseTaskInput("review next week", TODAY);
+    assert.equal(parsed.due, "2026-06-17");
+    assert.equal(parsed.title, "review");
+  });
+  it("explicit date still wins over phrases", () => {
+    assert.equal(
+      parseTaskInput("thing in 3 days @2026-07-01", TODAY).due,
+      "2026-07-01",
+    );
+  });
+});
