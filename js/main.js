@@ -119,7 +119,7 @@ import {
   recordActivity,
 } from "./core/activity.js";
 import { CHANGELOG } from "./core/changelog.js";
-import { matchesQuery, textMatches } from "./core/search.js";
+import { matchesQuery, pushQueryHistory, textMatches } from "./core/search.js";
 import { dependentsOf, isBlocked } from "./core/dependencies.js";
 import { buildWebhookPayload, validateWebhookUrl } from "./core/webhooks.js";
 import {
@@ -1448,7 +1448,15 @@ document.querySelector("#edit-task").onsubmit = (event) => {
     taskRows.get(editingTask)?.querySelector(".edit") || searchBox;
   focusTarget.focus();
 };
-searchBox.oninput = render;
+const searchHistoryKey = "tasknebula.search-history.v1";
+let searchHistory = loadJSON(localStorage, searchHistoryKey, []);
+searchBox.oninput = () => {
+  if (searchBox.value.trim().length >= 2) {
+    searchHistory = pushQueryHistory(searchHistory, searchBox.value);
+    saveJSON(localStorage, searchHistoryKey, searchHistory);
+  }
+  render();
+};
 
 const service = document.querySelector("#task-service");
 const serviceContent = document.querySelector("#service-content");
@@ -4831,6 +4839,34 @@ function toggleAllLanes() {
   announce(lanesCollapsed ? "All lanes collapsed." : "All lanes expanded.");
 }
 
+function searchHistoryDialog() {
+  openService(
+    "🔍 Recent searches",
+    searchHistory.length
+      ? searchHistory.length +
+          " saved quer" +
+          (searchHistory.length === 1 ? "y" : "ies")
+      : "No searches yet",
+    "Tap a query to re-apply it to the board.",
+  );
+  for (const query of searchHistory) {
+    serviceButton(query, () => {
+      searchBox.value = query;
+      closeService();
+      render();
+      announce("Search: " + query);
+    });
+  }
+  if (searchHistory.length) {
+    serviceButton("Clear history", () => {
+      searchHistory = [];
+      saveJSON(localStorage, searchHistoryKey, searchHistory);
+      closeService();
+    });
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
 function spawnRecurringTemplates() {
   const result = recurringDue(templates, localDay());
   if (!result.toSpawn.length) {
@@ -6392,6 +6428,7 @@ function paletteCommands() {
     { label: "🎯 Next actionable task", run: nextActionableCommand },
     { label: "⏱ Focus on next actionable task", run: focusNextCommand },
     { label: "🗂 Collapse/expand all lanes", run: toggleAllLanes },
+    { label: "🔍 Recent searches", run: searchHistoryDialog },
     { label: "🧍 Cycle card density", run: cycleDensity },
     {
       label:

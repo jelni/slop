@@ -110,6 +110,14 @@ function matchPositive(task, term, today) {
   return textMatches(term, haystack);
 }
 
+export function pushQueryHistory(history, query, cap = 10) {
+  const q = String(query || "").trim();
+  if (!q) {
+    return history || [];
+  }
+  return [q, ...(history || []).filter((entry) => entry !== q)].slice(0, cap);
+}
+
 export function matchesQuery(task, query, today) {
   return query
     .split(/\s+OR\s+/i)

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { fuzzyMatch, matchesQuery, textMatches } from "../js/core/search.js";
+import {
+  fuzzyMatch,
+  matchesQuery,
+  pushQueryHistory,
+  textMatches,
+} from "../js/core/search.js";
 
 describe("fuzzyMatch", () => {
   it("matches subsequences", () => {
@@ -39,5 +44,24 @@ describe("matchesQuery untagged term", () => {
     assert.ok(matchesQuery({}, "untagged", today));
     assert.ok(!matchesQuery({ tags: ["work"] }, "untagged", today));
     assert.ok(matchesQuery({ tags: ["work"] }, "-untagged", today));
+  });
+});
+
+describe("pushQueryHistory", () => {
+  it("prepends unique queries and caps the list", () => {
+    let history = [];
+    history = pushQueryHistory(history, "due:today");
+    history = pushQueryHistory(history, "work");
+    history = pushQueryHistory(history, "due:today");
+    assert.deepEqual(history, ["due:today", "work"]);
+    for (let i = 0; i < 20; i++) {
+      history = pushQueryHistory(history, "q" + i);
+    }
+    assert.equal(history.length, 10);
+    assert.equal(history[0], "q19");
+  });
+  it("ignores blank queries", () => {
+    assert.deepEqual(pushQueryHistory(["a"], "   "), ["a"]);
+    assert.deepEqual(pushQueryHistory(null, ""), []);
   });
 });
