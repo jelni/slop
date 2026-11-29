@@ -1,5 +1,5 @@
 import { dateOffset, dayPlus, localDay } from "./core/dates.js";
-import { addDoneDay, nextStreak, streakLength } from "./core/streak.js";
+import { streakWithFreezes } from "./core/streak.js";
 import { levelFor, xpGainFor } from "./core/xp.js";
 import {
   BUCKETS,
@@ -22,6 +22,7 @@ import { KEYS, makeBoardKey } from "./core/storage.js";
 const params = new URLSearchParams(location.search);
 let boardId = params.get("board") || "";
 let turn = 0;
+let chatLog = [];
 const roomStatus = document.querySelector("#room-status");
 const boardKey = () => makeBoardKey(boardId);
 const input = document.querySelector("#mission");
@@ -29,6 +30,7 @@ const list = document.querySelector("#list");
 const tabs = document.querySelector(".tabs");
 let filter = "all";
 let sortMode = "manual";
+let groupMode = "category";
 let tasks = [
   { title: "Circle back on the vibes", done: false },
   { title: "Disrupt the grocery list", done: false },
@@ -42,6 +44,7 @@ try {
     if (boardId) {
       tasks = data.tasks;
       turn = data.turn;
+      chatLog = Array.isArray(data.chat) ? data.chat : [];
     } else {
       tasks = data;
     }
@@ -52,7 +55,7 @@ try {
 
 function save() {
   try {
-    const data = boardId ? { turn, tasks } : tasks;
+    const data = boardId ? { turn, tasks, chat: chatLog } : tasks;
     localStorage.setItem(boardKey(), JSON.stringify(data));
   } catch {
     document.querySelector("#storage").textContent = "Local save unavailable";
@@ -161,6 +164,7 @@ for (const task of tasks) {
   task.repeat ??= "none";
   task.tags ??= [];
   task.subtasks ??= [];
+  task.comments ??= [];
   const savedBucket = buckets.find(
     (bucket) =>
       bucket.name === task.category || bucket.legacy === task.category,
@@ -177,6 +181,7 @@ const editPriority = document.querySelector("#edit-priority");
 const editRepeat = document.querySelector("#edit-repeat");
 const editTags = document.querySelector("#edit-tags");
 const editSubtasks = document.querySelector("#edit-subtasks");
+const editAssignee = document.querySelector("#edit-assignee");
 let editingTask;
 let draggedTask;
 
@@ -189,7 +194,17 @@ try {
 }
 
 function currentStreak() {
-  return streakLength(streak, localDay());
+  const result = streakWithFreezes(streak, localDay(), freezes);
+  if (result.freezeUsed) {
+    freezes = result.freezes;
+    try {
+      localStorage.setItem(freezeKey, JSON.stringify(freezes));
+    } catch {
+      // Keep the in-memory count.
+    }
+    streak.day = result.day;
+  }
+  return result.length;
 }
 
 function displayStreak() {
@@ -282,6 +297,48 @@ function progressQuest() {
 }
 updateQuestChip();
 
+const coinKey = "tasknebula.coins.v1";
+let coins = 0;
+try {
+  coins = JSON.parse(localStorage.getItem(coinKey)) || 0;
+} catch {
+  coins = 0;
+}
+function updateCoinChip() {
+  document.querySelector("#coin-chip").textContent = "🪙 " + coins;
+}
+function awardCoins(amount) {
+  coins += amount;
+  try {
+    localStorage.setItem(coinKey, JSON.stringify(coins));
+  } catch {
+    // Keep the in-memory balance.
+  }
+  updateCoinChip();
+}
+function spendCoins(amount) {
+  if (coins < amount) {
+    return false;
+  }
+  coins -= amount;
+  try {
+    localStorage.setItem(coinKey, JSON.stringify(coins));
+  } catch {
+    // Keep the in-memory balance.
+  }
+  updateCoinChip();
+  return true;
+}
+updateCoinChip();
+
+const freezeKey = "tasknebula.freezes.v1";
+let freezes = 0;
+try {
+  freezes = JSON.parse(localStorage.getItem(freezeKey)) || 0;
+} catch {
+  freezes = 0;
+}
+
 const fontKey = "tasknebula.font-scale";
 const fontScales = [1, 1.12, 1.25];
 let fontScaleIndex = 0;
@@ -343,16 +400,18 @@ renderHeatmap();
 function recordCompletionDay() {
   const day = localDay();
   if (streak.day !== day) {
-    streak = nextStreak(streak, day);
+    streak = { day, length: currentStreak() + 1 };
     try {
       localStorage.setItem(streakKey, JSON.stringify(streak));
     } catch {
       document.querySelector("#storage").textContent = "Local save unavailable";
     }
   }
-  const updatedDays = addDoneDay(doneDays, day);
-  if (updatedDays !== doneDays) {
-    doneDays = updatedDays;
+  if (!doneDays.includes(day)) {
+    doneDays.push(day);
+    if (doneDays.length > 370) {
+      doneDays = doneDays.slice(-370);
+    }
     try {
       localStorage.setItem(daysKey, JSON.stringify(doneDays));
     } catch {
@@ -409,29 +468,25 @@ function addTypingSparks(field, powered) {
   }
 }
 
+const comboFields = [];
 for (const field of [input, editName]) {
   const meter =
     field === input
       ? document.querySelector(".streak-strip .combo-meter")
       : editor.querySelector(".combo-meter");
-  let combo = 0;
-  let timeout;
-  function resetCombo() {
-    clearTimeout(timeout);
-    combo = 0;
-    meter.textContent = "⚡ Typing combo ×0";
-    meter.classList.remove("power-on");
-  }
+  const entry = { meter, combo: 0, timeout: null };
+  comboFields.push(entry);
   field.addEventListener("input", (event) => {
     if (event.inputType !== "insertText" || !event.data || event.isComposing) {
       return;
     }
-    combo++;
-    const powered = combo >= 8;
-    meter.textContent = (powered ? "⚡ POWER ×" : "⚡ Typing combo ×") + combo;
+    entry.combo++;
+    const powered = entry.combo >= 8;
+    meter.textContent =
+      (powered ? "⚡ POWER ×" : "⚡ Typing combo ×") + entry.combo;
     meter.classList.toggle("power-on", powered);
-    clearTimeout(timeout);
-    timeout = setTimeout(resetCombo, 1400);
+    clearTimeout(entry.timeout);
+    entry.timeout = setTimeout(resetCombo, 1400);
     if (!reducedMotion.matches) {
       addTypingSparks(field, powered);
       if (powered) {
@@ -448,6 +503,15 @@ for (const field of [input, editName]) {
   });
   field.addEventListener("blur", resetCombo);
   field.form.addEventListener("submit", resetCombo);
+}
+
+function resetCombo() {
+  for (const entry of comboFields) {
+    clearTimeout(entry.timeout);
+    entry.combo = 0;
+    entry.meter.textContent = "⚡ Typing combo ×0";
+    entry.meter.classList.remove("power-on");
+  }
 }
 
 function launchConfetti(show) {
@@ -797,7 +861,7 @@ for (const bucket of buckets) {
   const cards = document.createElement("div");
   lane.append(heading, cards);
   list.append(lane);
-  lanes.set(bucket.name, { cards, count });
+  lanes.set(bucket.name, { cards, count, lane });
   lane.ondragover = (event) => {
     if (draggedTask) {
       event.preventDefault();
@@ -818,6 +882,19 @@ for (const bucket of buckets) {
       draggedTask = null;
     }
   };
+}
+const statusLaneNames = ["On deck", "Snoozed", "Shipped"];
+for (const name of statusLaneNames) {
+  const lane = document.createElement("div");
+  lane.className = "lane";
+  lane.hidden = true;
+  const heading = document.createElement("h3");
+  const count = document.createElement("small");
+  heading.append(name + " ", count);
+  const cards = document.createElement("div");
+  lane.append(heading, cards);
+  list.append(lane);
+  lanes.set(name, { cards, count, lane });
 }
 document.querySelector("#edit-cancel").onclick = () => editor.close();
 document.querySelector("#edit-task").onsubmit = (event) => {
@@ -845,6 +922,7 @@ document.querySelector("#edit-task").onsubmit = (event) => {
       title: match[2].trim(),
       done: match[1].toLowerCase() === "x",
     }));
+  editingTask.assignee = editAssignee.value.trim();
   editor.close();
   save();
   render();
@@ -950,6 +1028,7 @@ function editTask(task) {
   editSubtasks.value = (task.subtasks || [])
     .map((subtask) => "- [" + (subtask.done ? "x" : " ") + "] " + subtask.title)
     .join("\n");
+  editAssignee.value = task.assignee || "";
   editor.showModal();
   editName.focus();
 }
@@ -1314,6 +1393,40 @@ function completionOffer(task) {
   });
 }
 
+function matchesQuery(task, query, today) {
+  if (query.startsWith("due:")) {
+    const term = query.slice(4).trim();
+    if (!task.due) {
+      return false;
+    }
+    if (term === "overdue") {
+      return task.due < today;
+    }
+    if (term === "today") {
+      return task.due === today;
+    }
+    if (term === "week") {
+      return task.due >= today && task.due <= dateOffset(7);
+    }
+    return task.due.includes(term);
+  }
+  if (query.startsWith("tag:")) {
+    const term = query.slice(4).trim().toLowerCase();
+    return (task.tags || []).some((tag) => tag.toLowerCase().includes(term));
+  }
+  if (query.startsWith("prio:")) {
+    return (task.priority || "none") === query.slice(5).trim().toLowerCase();
+  }
+  if (query.startsWith("cat:")) {
+    return (task.category || "")
+      .toLowerCase()
+      .includes(query.slice(4).trim().toLowerCase());
+  }
+  return (task.title + " " + (task.tags || []).join(" "))
+    .toLowerCase()
+    .includes(query);
+}
+
 function render() {
   updateChannel();
   taskRows.clear();
@@ -1336,9 +1449,7 @@ function render() {
       (filter === "done" && !task.done) ||
       (filter === "open" && (task.done || snoozed)) ||
       (filter === "due" && (task.done || !task.due || snoozed)) ||
-      !(task.title + " " + (task.tags || []).join(" "))
-        .toLowerCase()
-        .includes(query)
+      !matchesQuery(task, query, today)
     ) {
       continue;
     }
@@ -1410,6 +1521,21 @@ function render() {
         label.append(box, text);
         subtasksBox.append(label);
       });
+    }
+    if (!task.done) {
+      const age = row.querySelector(".age");
+      age.hidden = false;
+      const days = Math.round(
+        (new Date(today + "T12:00:00") -
+          new Date((task.createdDay || today) + "T12:00:00")) /
+          86400000,
+      );
+      age.textContent = "day " + (days + 1);
+    }
+    if (task.assignee) {
+      const assignee = row.querySelector(".assignee");
+      assignee.hidden = false;
+      assignee.textContent = "👤 " + task.assignee;
     }
     if (!task.done && task.createdDay <= clearanceDay) {
       const sticker = row.querySelector(".clearance");
@@ -1485,6 +1611,36 @@ function render() {
       playCue("add");
       announce("Duplicated “" + task.title + "”");
     };
+    const commentButton = row.querySelector(".comment");
+    const commentCount = (task.comments || []).length;
+    if (commentCount) {
+      commentButton.textContent = "💬 " + commentCount;
+    }
+    commentButton.onclick = () => openComments(task);
+    const timerButton = row.querySelector(".timer");
+    const loggedMinutes = Math.round((task.timeMs || 0) / 60000);
+    timerButton.textContent = task.timerStarted
+      ? "⏸ " + loggedMinutes + "m"
+      : "⏱" + (loggedMinutes ? " " + loggedMinutes + "m" : "");
+    timerButton.onclick = () => {
+      if (task.timerStarted) {
+        task.timeMs = (task.timeMs || 0) + (Date.now() - task.timerStarted);
+        delete task.timerStarted;
+        announce(
+          "Timer stopped · " +
+            Math.round(task.timeMs / 60000) +
+            " min total on “" +
+            task.title +
+            "”",
+        );
+      } else {
+        task.timerStarted = Date.now();
+        announce("Timer started on “" + task.title + "”");
+      }
+      task.touchedDay = localDay();
+      save();
+      render();
+    };
     row.querySelector(".barcode").onclick = () => priceCheck(task);
     const lastTouch = task.touchedDay || task.createdDay;
     if (!task.done && lastTouch <= mailDay) {
@@ -1525,6 +1681,9 @@ function render() {
         recordCompletionDay();
         const xpGain = xpGainFor(task.priority);
         awardXp(xpGain);
+        awardCoins(
+          5 + ({ low: 1, medium: 2, high: 3 }[task.priority || "none"] || 0),
+        );
         announce("Shipped “" + task.title + "” · +" + xpGain + " XP");
         progressQuest();
         checkAchievements();
@@ -1601,9 +1760,24 @@ function render() {
       saveReturns();
       hotline(entry);
     };
-    lanes.get(task.category).cards.append(row);
+    const laneKey =
+      groupMode === "status"
+        ? task.done
+          ? "Shipped"
+          : task.snoozedUntil > today
+            ? "Snoozed"
+            : "On deck"
+        : task.category;
+    lanes.get(laneKey).cards.append(row);
     taskRows.set(task, row);
     rowTasks.set(row, task);
+  }
+
+  for (const [name, lane] of lanes) {
+    lane.lane.hidden =
+      groupMode === "status"
+        ? !statusLaneNames.includes(name)
+        : statusLaneNames.includes(name);
   }
 
   const compare = SORTERS[sortMode] || SORTERS.manual;
@@ -2192,6 +2366,56 @@ if (remindersEnabled) {
   checkDueReminders();
 }
 
+const digestKey = "tasknebula.digest.v1";
+let lastDigest = "";
+try {
+  lastDigest = localStorage.getItem(digestKey) || "";
+} catch {
+  lastDigest = "";
+}
+function maybeDigest() {
+  if (
+    !remindersEnabled ||
+    !("Notification" in window) ||
+    Notification.permission !== "granted"
+  ) {
+    return;
+  }
+  const now = new Date();
+  const hour = now.getHours();
+  if (hour !== 9 && hour !== 18) {
+    return;
+  }
+  const key = localDay() + "T" + hour;
+  if (lastDigest === key) {
+    return;
+  }
+  const pending = tasks.filter((task) => !task.done).length;
+  const shippedToday = doneDays.includes(localDay());
+  lastDigest = key;
+  try {
+    localStorage.setItem(digestKey, key);
+  } catch {
+    // Keep the in-memory marker.
+  }
+  new Notification(
+    hour === 9
+      ? "TaskNebula · morning briefing"
+      : "TaskNebula · end-of-day digest",
+    {
+      body:
+        hour === 9
+          ? pending + " task(s) on deck today."
+          : (shippedToday
+              ? "You shipped today. "
+              : "Nothing shipped yet today. ") +
+            pending +
+            " still on deck.",
+    },
+  );
+}
+setInterval(maybeDigest, 60000);
+
 const achieveKey = "tasknebula.achievements.v1";
 let achievements = [];
 try {
@@ -2209,6 +2433,21 @@ function checkAchievements() {
     ["streak-3", "3-day streak", currentStreak() >= 3],
     ["streak-7", "7-day streak", currentStreak() >= 7],
     ["streak-30", "30-day streak", currentStreak() >= 30],
+    ["level-5", "Level 5 reached", levelFor(xp) >= 5],
+    ["level-10", "Level 10 reached", levelFor(xp) >= 10],
+    ["twenty-five-tasks", "25 tasks created", tasks.length >= 25],
+    [
+      "ten-badges",
+      "10 badges collected",
+      Object.keys(club.badges).length >= 10,
+    ],
+    [
+      "legendary-pull",
+      "Pulled a Legendary",
+      badges.some(
+        (badge) => badge.tier === "Legendary" && club.badges[badge.name],
+      ),
+    ],
   ];
   for (const [id, label, earned] of milestones) {
     if (earned && !achievements.includes(id)) {
@@ -2300,6 +2539,878 @@ function weeklyReport() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function rescheduleOverdue() {
+  const today = localDay();
+  const overdue = tasks.filter(
+    (task) => !task.done && task.due && task.due < today,
+  );
+  if (!overdue.length) {
+    announce("Nothing overdue to reschedule.");
+    return;
+  }
+  for (const task of overdue) {
+    task.due = dateOffset(1);
+    task.touchedDay = today;
+  }
+  save();
+  render();
+  announce("Pushed " + overdue.length + " overdue task(s) to tomorrow.");
+}
+
+function completeOnDeck() {
+  const pending = tasks.filter((task) => !task.done);
+  if (!pending.length) {
+    announce("Everything is already shipped.");
+    return;
+  }
+  if (
+    !window.confirm("Mark all " + pending.length + " on-deck tasks as shipped?")
+  ) {
+    return;
+  }
+  let gained = 0;
+  for (const task of pending) {
+    task.done = true;
+    task.touchedDay = localDay();
+    delete task.snoozedUntil;
+    delete task.warranty;
+    gained +=
+      10 + ({ low: 2, medium: 5, high: 10 }[task.priority || "none"] || 0);
+    awardCoins(
+      5 + ({ low: 1, medium: 2, high: 3 }[task.priority || "none"] || 0),
+    );
+    progressQuest();
+  }
+  recordCompletionDay();
+  awardXp(gained);
+  checkAchievements();
+  save();
+  if (player) {
+    for (const task of pending) {
+      recordScore(task.id);
+    }
+  }
+  render();
+  announce("Shipped " + pending.length + " tasks · +" + gained + " XP");
+}
+
+function openComments(task) {
+  openService("💬 Task channel", "Comments on “" + task.title + "”", "");
+  if (task.comments && task.comments.length) {
+    const listEl = document.createElement("ul");
+    listEl.className = "stats-list";
+    for (const comment of task.comments) {
+      const item = document.createElement("li");
+      item.textContent = comment.day + " · " + comment.text;
+      listEl.append(item);
+    }
+    serviceContent.append(listEl);
+  } else {
+    const empty = document.createElement("p");
+    empty.textContent = "No comments yet. Say something nobody asked for.";
+    serviceContent.append(empty);
+  }
+  const field = document.createElement("input");
+  field.type = "text";
+  field.placeholder = "Add a comment…";
+  field.setAttribute("aria-label", "Add a comment");
+  serviceContent.append(field);
+  serviceButton(
+    "Post comment",
+    () => {
+      const text = field.value.trim();
+      if (!text) {
+        return;
+      }
+      task.comments ??= [];
+      task.comments.push({ text, day: localDay() });
+      task.touchedDay = localDay();
+      save();
+      render();
+      announce("Comment posted.");
+      openComments(task);
+    },
+    true,
+  );
+  serviceButton("Back to the board", closeService);
+}
+
+function downloadBlob(text, filename, type) {
+  const blob = new Blob([text], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportCsv() {
+  const rows = [
+    ["title", "done", "category", "due", "priority", "tags", "created"],
+  ];
+  for (const task of tasks) {
+    rows.push(
+      [
+        task.title,
+        task.done ? "x" : "",
+        task.category || "",
+        task.due || "",
+        task.priority || "none",
+        (task.tags || []).join(";"),
+        task.createdDay || "",
+      ].map((cell) => '"' + String(cell).replace(/"/g, '""') + '"'),
+    );
+  }
+  downloadBlob(
+    rows.map((row) => row.join(",")).join("\n"),
+    "tasknebula-tasks.csv",
+    "text/csv",
+  );
+  announce("Tasks exported as CSV.");
+}
+
+function exportIcal() {
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//TaskNebula//EN"];
+  for (const task of tasks) {
+    if (!task.due) {
+      continue;
+    }
+    lines.push(
+      "BEGIN:VEVENT",
+      "UID:" + task.id + "@tasknebula",
+      "DTSTART;VALUE=DATE:" + task.due.replace(/-/g, ""),
+      "SUMMARY:" + task.title.replace(/[,;]/g, " "),
+      "END:VEVENT",
+    );
+  }
+  lines.push("END:VCALENDAR");
+  downloadBlob(lines.join("\r\n"), "tasknebula.ics", "text/calendar");
+  announce("Due tasks exported as iCal.");
+}
+
+function parseCsvLine(line) {
+  const cells = [];
+  let current = "";
+  let quoted = false;
+  for (let index = 0; index < line.length; index++) {
+    const char = line[index];
+    if (quoted) {
+      if (char === '"') {
+        if (line[index + 1] === '"') {
+          current += '"';
+          index++;
+        } else {
+          quoted = false;
+        }
+      } else {
+        current += char;
+      }
+    } else if (char === '"') {
+      quoted = true;
+    } else if (char === ",") {
+      cells.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  cells.push(current);
+  return cells;
+}
+
+function importCsv() {
+  const picker = document.createElement("input");
+  picker.type = "file";
+  picker.accept = ".csv,text/csv";
+  picker.onchange = () => {
+    const file = picker.files[0];
+    if (!file) {
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      let added = 0;
+      const lines = String(reader.result).split(/\r?\n/).filter(Boolean);
+      for (const line of lines.slice(1)) {
+        const cells = parseCsvLine(line);
+        const title = (cells[0] || "").trim();
+        if (!title || title.toLowerCase() === "title") {
+          continue;
+        }
+        tasks.push({
+          id: taskId(),
+          title,
+          done: (cells[1] || "").trim().toLowerCase() === "x",
+          category: cells[2] || suggestBucket(title),
+          createdDay: localDay(),
+          due: /^\d{4}-\d{2}-\d{2}$/.test((cells[3] || "").trim())
+            ? cells[3].trim()
+            : "",
+          priority: ["none", "low", "medium", "high"].includes(
+            (cells[4] || "").trim(),
+          )
+            ? cells[4].trim()
+            : "none",
+          repeat: "none",
+          tags: (cells[5] || "")
+            .split(";")
+            .map((tag) => tag.trim())
+            .filter(Boolean),
+          subtasks: [],
+          comments: [],
+        });
+        added++;
+      }
+      if (added) {
+        save();
+        render();
+        announce("Imported " + added + " tasks from CSV.");
+      } else {
+        announce("No task rows found in that CSV.");
+      }
+    };
+    reader.readAsText(file);
+  };
+  picker.click();
+}
+
+const viewsKey = "tasknebula.views.v1";
+let views = [];
+try {
+  views = JSON.parse(localStorage.getItem(viewsKey)) || [];
+} catch {
+  views = [];
+}
+function saveCurrentView() {
+  const name = window.prompt("Name this view:", "My view");
+  if (!name) {
+    return;
+  }
+  views = views.filter((view) => view.name !== name);
+  views.push({
+    name,
+    filter,
+    query: searchBox.value,
+    sort: sortMode,
+  });
+  try {
+    localStorage.setItem(viewsKey, JSON.stringify(views));
+  } catch {
+    // Keep the in-memory views.
+  }
+  announce("View “" + name + "” saved.");
+}
+function applyView(view) {
+  filter = view.filter || "all";
+  for (const button of tabs.children) {
+    button.setAttribute("aria-pressed", button.dataset.filter === filter);
+  }
+  searchBox.value = view.query || "";
+  sortMode = view.sort || "manual";
+  sortSelect.value = sortMode;
+  render();
+  announce("View “" + view.name + "” applied.");
+}
+
+function timesheet() {
+  const timed = tasks
+    .map((task) => ({
+      task,
+      ms:
+        (task.timeMs || 0) +
+        (task.timerStarted ? Date.now() - task.timerStarted : 0),
+    }))
+    .filter((entry) => entry.ms > 0)
+    .sort((a, b) => b.ms - a.ms);
+  openService(
+    "TN-Books · Timesheet",
+    "Time on tasks",
+    timed.length
+      ? "Where the minutes went."
+      : "No time logged yet. Use the ⏱ button on a card.",
+  );
+  if (timed.length) {
+    let total = 0;
+    const list = document.createElement("ul");
+    list.className = "stats-list";
+    for (const { task, ms } of timed) {
+      total += ms;
+      const item = document.createElement("li");
+      item.textContent = task.title + " — " + Math.round(ms / 60000) + " min";
+      list.append(item);
+    }
+    const summary = document.createElement("p");
+    summary.textContent =
+      "Total: " +
+      Math.round(total / 60000) +
+      " min (" +
+      (total / 3600000).toFixed(1) +
+      " h)";
+    serviceContent.append(summary, list);
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
+function calendarView() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const first = new Date(year, month, 1);
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const byDay = new Map();
+  for (const task of tasks) {
+    if (!task.due) {
+      continue;
+    }
+    if (!byDay.has(task.due)) {
+      byDay.set(task.due, []);
+    }
+    byDay.get(task.due).push(task);
+  }
+  openService(
+    "🗓 Programming grid",
+    now.toLocaleDateString(undefined, { month: "long", year: "numeric" }),
+    "Days with due tasks are highlighted. Click one to search it.",
+  );
+  const grid = document.createElement("div");
+  grid.className = "calendar-grid";
+  for (let index = 0; index < first.getDay(); index++) {
+    grid.append(document.createElement("i"));
+  }
+  for (let day = 1; day <= daysInMonth; day++) {
+    const key = localDay(new Date(year, month, day));
+    const cell = document.createElement("button");
+    cell.type = "button";
+    cell.textContent = day;
+    const due = byDay.get(key) || [];
+    if (due.length) {
+      cell.classList.add("has-due");
+      cell.title = due.map((task) => task.title).join("\n");
+      cell.onclick = () => {
+        closeService();
+        searchBox.value = "due:" + key;
+        render();
+      };
+    } else {
+      cell.disabled = true;
+    }
+    grid.append(cell);
+  }
+  serviceContent.append(grid);
+  serviceButton("Back to the board", closeService, true);
+}
+
+async function shareBoard() {
+  const url = location.href.split("#")[0] + "#workspace";
+  const pending = tasks.filter((task) => !task.done).length;
+  const text = pending + " tasks on deck · " + currentStreak() + "-day streak";
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: "TaskNebula AI", text, url });
+      return;
+    } catch {
+      // Fall through to clipboard.
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    announce("Board link copied.");
+  } catch {
+    announce("Copy the address-bar link to share the board.");
+  }
+}
+
+const presenceEl = document.querySelector("#presence");
+const myPresenceId = taskId();
+const peers = new Map();
+let presenceChannel = null;
+try {
+  presenceChannel = new BroadcastChannel("tasknebula-presence");
+  presenceChannel.onmessage = (event) => {
+    if (event.data && event.data.id) {
+      peers.set(event.data.id, Date.now());
+    }
+  };
+} catch {
+  presenceChannel = null;
+}
+function presenceTick() {
+  const now = Date.now();
+  for (const [id, at] of peers) {
+    if (now - at > 15000) {
+      peers.delete(id);
+    }
+  }
+  if (presenceChannel) {
+    try {
+      presenceChannel.postMessage({ id: myPresenceId, at: now });
+    } catch {
+      // Presence is best-effort.
+    }
+  }
+  presenceEl.textContent = peers.size
+    ? "👀 " + (peers.size + 1) + " watching"
+    : "";
+}
+setInterval(presenceTick, 5000);
+presenceTick();
+
+function toggleGroupMode() {
+  groupMode = groupMode === "category" ? "status" : "category";
+  render();
+  announce(
+    groupMode === "status"
+      ? "Grouped by status: On deck / Snoozed / Shipped."
+      : "Grouped by department.",
+  );
+}
+
+const appearanceKey = "tasknebula.appearance";
+const appearances = ["default", "light", "high-contrast", "colorblind-safe"];
+let appearanceIndex = 0;
+try {
+  const savedAppearance = localStorage.getItem(appearanceKey);
+  if (appearances.includes(savedAppearance)) {
+    appearanceIndex = appearances.indexOf(savedAppearance);
+  }
+} catch {
+  appearanceIndex = 0;
+}
+function applyAppearance() {
+  const name = appearances[appearanceIndex];
+  if (name === "default") {
+    delete document.body.dataset.appearance;
+  } else {
+    document.body.dataset.appearance = name;
+  }
+}
+function cycleAppearance() {
+  appearanceIndex = (appearanceIndex + 1) % appearances.length;
+  try {
+    localStorage.setItem(appearanceKey, appearances[appearanceIndex]);
+  } catch {
+    // Keep the in-memory choice.
+  }
+  applyAppearance();
+  announce("Appearance: " + appearances[appearanceIndex]);
+}
+applyAppearance();
+
+const onboardKey = "tasknebula.onboarded.v1";
+function onboardingTour() {
+  openService(
+    "📺 Welcome to TN-TV",
+    "Quick tour",
+    "1. Add a task above — try “Fix the printer friday”.\n2. Ctrl+K opens the command palette.\n3. Drag cards between departments, or group by status.\n4. Crack capsules, play the arcade, keep the streak alive.",
+  );
+  serviceButton(
+    "Got it — open the studio",
+    () => {
+      try {
+        localStorage.setItem(onboardKey, "1");
+      } catch {
+        // Seen for this visit is enough.
+      }
+      closeService();
+    },
+    true,
+  );
+}
+let onboarded = false;
+try {
+  onboarded = Boolean(localStorage.getItem(onboardKey));
+} catch {
+  onboarded = false;
+}
+if (!onboarded) {
+  onboardingTour();
+}
+
+function deepAnalytics() {
+  const today = localDay();
+  const bucketCounts = {};
+  for (const task of tasks) {
+    bucketCounts[task.category] = (bucketCounts[task.category] || 0) + 1;
+  }
+  const open = tasks.filter((task) => !task.done);
+  const ages = open.map((task) =>
+    Math.round(
+      (new Date(today + "T12:00:00") -
+        new Date((task.createdDay || today) + "T12:00:00")) /
+        86400000,
+    ),
+  );
+  const avgAge = ages.length
+    ? (ages.reduce((sum, age) => sum + age, 0) / ages.length).toFixed(1)
+    : "0";
+  const firstDay = doneDays.length ? doneDays.slice().sort()[0] : today;
+  const activeDays = Math.max(
+    1,
+    Math.round(
+      (new Date(today + "T12:00:00") - new Date(firstDay + "T12:00:00")) /
+        86400000 +
+        1,
+    ),
+  );
+  const pace = (doneDays.length / activeDays).toFixed(2);
+  const words = {};
+  for (const task of tasks) {
+    for (const word of task.title
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, "")
+      .split(/\s+/)) {
+      if (word.length > 3) {
+        words[word] = (words[word] || 0) + 1;
+      }
+    }
+  }
+  const topWords = Object.entries(words)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([word, count]) => word + " ×" + count)
+    .join(", ");
+  openService(
+    "TN-Analytics · Deep dive",
+    "Deep analytics",
+    "The Department of Upward Lines dug deeper.",
+  );
+  const list = document.createElement("ul");
+  list.className = "stats-list";
+  const rows = [
+    [
+      "Bucket distribution",
+      Object.entries(bucketCounts)
+        .map(([name, count]) => name + " ×" + count)
+        .join(", ") || "—",
+    ],
+    ["Average age of open tasks", avgAge + " days"],
+    ["Procrastination index", avgAge + " days open (lower is better)"],
+    ["Shipments per active day", pace],
+    ["Most common task words", topWords || "—"],
+    ["Tasks with due dates", tasks.filter((task) => task.due).length],
+    [
+      "Recurring tasks",
+      tasks.filter((task) => task.repeat && task.repeat !== "none").length,
+    ],
+  ];
+  for (const [label, value] of rows) {
+    const item = document.createElement("li");
+    item.textContent = label + ": " + value;
+    list.append(item);
+  }
+  serviceContent.append(list);
+  serviceButton("Back to the board", closeService, true);
+}
+
+function statsCard() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 800;
+  canvas.height = 460;
+  const ctx = canvas.getContext("2d");
+  const gradient = ctx.createLinearGradient(0, 0, 800, 460);
+  gradient.addColorStop(0, "#4b164c");
+  gradient.addColorStop(1, "#170e22");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 800, 460);
+  ctx.fillStyle = "#fff6ff";
+  ctx.font = "bold 42px system-ui";
+  ctx.fillText("TaskNebula AI · stat card", 40, 72);
+  ctx.font = "28px system-ui";
+  const shipped = tasks.filter((task) => task.done).length;
+  const lines = [
+    "Shipped: " + shipped + " / " + tasks.length + " tasks",
+    "Streak: " + currentStreak() + " days (best " + longestStreak() + ")",
+    "Level " + levelFor(xp) + " · " + xp + " XP",
+    "Badges: " + Object.keys(club.badges).length + " / " + badges.length,
+    "Achievements unlocked: " + achievements.length,
+  ];
+  lines.forEach((line, index) => ctx.fillText(line, 40, 150 + index * 46));
+  ctx.font = "italic 20px system-ui";
+  ctx.fillStyle = "#ffd75c";
+  ctx.fillText("locally sourced · dolphin certified", 40, 420);
+  canvas.toBlob((blob) => {
+    if (!blob) {
+      announce("Could not render the stat card.");
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "tasknebula-stat-card.png";
+    link.click();
+    URL.revokeObjectURL(url);
+    announce("Stat card exported.");
+  });
+}
+
+function capsuleIntel() {
+  openService(
+    "🎰 Reef Intel",
+    "Odds & pull history",
+    "Radical transparency, sponsored by the Executive Dolphin.",
+  );
+  const odds = document.createElement("ul");
+  odds.className = "stats-list";
+  for (const line of [
+    "Common 70% · Rare 30% (guaranteed within 10 pulls) · Legendary 10% (guaranteed within 30)",
+    "Duplicates convert to 1 shard each · 5 shards craft any unowned specimen",
+  ]) {
+    const item = document.createElement("li");
+    item.textContent = line;
+    odds.append(item);
+  }
+  serviceContent.append(odds);
+  if (club.history && club.history.length) {
+    const history = document.createElement("ul");
+    history.className = "stats-list";
+    for (const pull of club.history) {
+      const item = document.createElement("li");
+      item.textContent = pull.day + " · " + pull.tier + " · " + pull.name;
+      history.append(item);
+    }
+    serviceContent.append(history);
+  } else {
+    const empty = document.createElement("p");
+    empty.textContent = "No pulls yet. The reef awaits.";
+    serviceContent.append(empty);
+  }
+  const unowned = badges.filter((badge) => !club.badges[badge.name]);
+  if (unowned.length) {
+    serviceButton(
+      "🛠 Craft a specimen (5 shards · you have " + (club.shards || 0) + ")",
+      () => {
+        if ((club.shards || 0) < 5) {
+          announce("Not enough shards — 5 needed.");
+          return;
+        }
+        const picker = document.createElement("select");
+        picker.setAttribute("aria-label", "Pick a specimen to craft");
+        for (const badge of unowned) {
+          picker.add(
+            new Option(
+              badge.icon + " " + badge.name + " (" + badge.tier + ")",
+              badge.name,
+            ),
+          );
+        }
+        openService(
+          "🛠 Crafting bench",
+          "Pick a specimen",
+          "Spend 5 shards to mint one unowned specimen.",
+        );
+        serviceContent.append(picker);
+        serviceButton(
+          "Craft it",
+          () =>
+            updateClub(() => {
+              if ((club.shards || 0) < 5) {
+                return;
+              }
+              club.shards -= 5;
+              club.badges[picker.value] = 1;
+              document.querySelector("#pull-result").textContent =
+                "Crafted " + picker.value + "!";
+              showDrop(badges.find((badge) => badge.name === picker.value));
+            }),
+          true,
+        );
+        serviceButton("Cancel", closeService);
+      },
+    );
+  }
+  serviceButton("Back to the reef", closeService, true);
+}
+
+const chatToggle = document.querySelector("#chat-toggle");
+const chatBox = document.querySelector("#board-chat");
+const chatLogEl = document.querySelector("#chat-log");
+const chatForm = document.querySelector("#chat-form");
+const chatInput = document.querySelector("#chat-input");
+function renderChat() {
+  chatLogEl.replaceChildren();
+  for (const message of chatLog.slice(-20)) {
+    const item = document.createElement("li");
+    item.textContent = (message.from || "anon") + ": " + message.text;
+    chatLogEl.append(item);
+  }
+}
+chatToggle.onclick = () => {
+  chatBox.hidden = !chatBox.hidden;
+  if (!chatBox.hidden) {
+    renderChat();
+    chatInput.focus();
+  }
+};
+chatForm.onsubmit = (event) => {
+  event.preventDefault();
+  const text = chatInput.value.trim();
+  if (!text) {
+    return;
+  }
+  chatLog.push({
+    from: (player && player.name) || "anon",
+    text,
+    day: localDay(),
+  });
+  if (chatLog.length > 50) {
+    chatLog = chatLog.slice(-50);
+  }
+  chatInput.value = "";
+  save();
+  renderChat();
+  announce("Message sent — it rides along with the next board pass.");
+  invite.click();
+};
+renderChat();
+
+function shop() {
+  openService(
+    "🛒 TN-Mart",
+    "Spend coins",
+    "Balance: 🪙 " + coins + " · Streak freezes owned: " + freezes,
+  );
+  serviceButton("🧊 Streak Freeze — 10 🪙", () => {
+    if (!spendCoins(10)) {
+      announce("Not enough coins — ship tasks to earn more.");
+      return;
+    }
+    freezes++;
+    try {
+      localStorage.setItem(freezeKey, JSON.stringify(freezes));
+    } catch {
+      // Keep the in-memory count.
+    }
+    announce("Streak Freeze acquired. One missed day is forgiven.");
+    shop();
+  });
+  serviceButton("🎟 5 bonus capsule tickets — 15 🪙", () =>
+    updateClub(() => {
+      if (!spendCoins(15)) {
+        announce("Not enough coins — ship tasks to earn more.");
+        return;
+      }
+      club.tickets += 5;
+      announce("+5 bonus capsule tickets.");
+      shop();
+    }),
+  );
+  serviceButton("Back to the board", closeService, true);
+}
+
+function luckyWheel() {
+  const roll = Math.random();
+  let reward;
+  if (roll < 0.1) {
+    awardXp(50);
+    reward = "+50 XP";
+  } else if (roll < 0.3) {
+    awardCoins(20);
+    reward = "+20 🪙";
+  } else if (roll < 0.6) {
+    awardCoins(5);
+    reward = "+5 🪙";
+  } else {
+    reward = "a barnacle. Nothing.";
+  }
+  openService("🎡 Lucky wheel", "It spins…", "Result: " + reward);
+  serviceButton("Back to the board", closeService, true);
+  announce("Lucky wheel: " + reward);
+}
+
+function tenPull() {
+  updateClub(() => {
+    const result = document.querySelector("#pull-result");
+    if ((club.tickets || 0) < 10) {
+      result.textContent = "A 10-pull costs 10 bonus tickets.";
+      return;
+    }
+    club.tickets -= 10;
+    const results = [];
+    for (let index = 0; index < 10; index++) {
+      const outcome = rollPull({ pity: club.pity || 0, roll: Math.random() });
+      club.pity = outcome.pity;
+      const badge = pickBadge(badges, outcome.tier, Math.random());
+      club.badges[badge.name] = (club.badges[badge.name] || 0) + 1;
+      if (club.badges[badge.name] > 1) {
+        club.shards = (club.shards || 0) + 1;
+      }
+      club.history ??= [];
+      club.history.unshift({
+        name: badge.name,
+        tier: badge.tier,
+        day: localDay(),
+      });
+      results.push(badge);
+    }
+    if (club.history.length > 30) {
+      club.history = club.history.slice(0, 30);
+    }
+    const counts = {};
+    for (const badge of results) {
+      counts[badge.tier] = (counts[badge.tier] || 0) + 1;
+    }
+    result.textContent =
+      "10-pull: " + results.map((badge) => badge.icon).join(" ");
+    openService(
+      "🎰 10-pull",
+      "Ten capsules, one gulp",
+      "Common ×" +
+        (counts.Common || 0) +
+        " · Rare ×" +
+        (counts.Rare || 0) +
+        " · Legendary ×" +
+        (counts.Legendary || 0) +
+        "\n\n" +
+        results.map((badge) => badge.icon + " " + badge.name).join(", "),
+    );
+    serviceButton("Back to the reef", closeService, true);
+  });
+}
+
+function rageQuit() {
+  resetCombo();
+  if (!achievements.includes("dramatic-exit")) {
+    achievements.push("dramatic-exit");
+    try {
+      localStorage.setItem(achieveKey, JSON.stringify(achievements));
+    } catch {
+      // Keep the in-memory list.
+    }
+    announce("Achievement unlocked: Dramatic Exit 🚪");
+  }
+  announce("Rage quit. The board remains.");
+}
+
+function habitsView() {
+  const habits = tasks.filter((task) => task.repeat && task.repeat !== "none");
+  openService(
+    "🔁 Habit reef",
+    "Recurring habits",
+    habits.length
+      ? "These repeat. Keep them wet."
+      : "No recurring tasks yet — set Repeat in a task's editor.",
+  );
+  if (habits.length) {
+    const list = document.createElement("ul");
+    list.className = "stats-list";
+    for (const task of habits) {
+      const item = document.createElement("li");
+      item.textContent =
+        task.title +
+        " — every " +
+        task.repeat +
+        (task.due ? " · next due " + task.due : "") +
+        (doneDays.includes(localDay())
+          ? " · shipped today ✓"
+          : " · not yet today");
+      list.append(item);
+    }
+    serviceContent.append(list);
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
 function paletteCommands() {
   const clickTab = (name) => () =>
     tabs.querySelector("[data-filter=" + name + "]").click();
@@ -2318,6 +3429,35 @@ function paletteCommands() {
     { label: "↕ Sort: manual", run: setSort("manual") },
     { label: "↕ Sort: due date", run: setSort("due") },
     { label: "↕ Sort: priority", run: setSort("priority") },
+    { label: "↕ Sort: oldest first", run: setSort("created") },
+    { label: "↕ Sort: A–Z", run: setSort("alpha") },
+    ...views.map((view) => ({
+      label: "🗂 View: " + view.name,
+      run: () => applyView(view),
+    })),
+    { label: "💾 Save current view", run: saveCurrentView },
+    { label: "📅 Push overdue tasks to tomorrow", run: rescheduleOverdue },
+    { label: "✅ Ship everything on deck", run: completeOnDeck },
+    { label: "🧾 Timesheet", run: timesheet },
+    { label: "📄 Export tasks as CSV", run: exportCsv },
+    { label: "🗓 Export due tasks as iCal", run: exportIcal },
+    { label: "📥 Import CSV tasks", run: importCsv },
+    {
+      label: "🗂 Toggle group-by-status",
+      run: toggleGroupMode,
+    },
+    { label: "🗓 Calendar", run: calendarView },
+    { label: "📤 Share board", run: shareBoard },
+    { label: "🎨 Cycle appearance", run: cycleAppearance },
+    { label: "▶ Replay onboarding tour", run: onboardingTour },
+    { label: "🔬 Deep analytics", run: deepAnalytics },
+    { label: "🖼 Export stat card (PNG)", run: statsCard },
+    { label: "🎰 Capsule odds & history", run: capsuleIntel },
+    { label: "🎰 10-pull (10 tickets)", run: tenPull },
+    { label: "🛒 Shop (coins)", run: shop },
+    { label: "🎡 Lucky wheel", run: luckyWheel },
+    { label: "🔁 Habits", run: habitsView },
+    { label: "😤 Rage quit", run: rageQuit },
     { label: "🔊 Toggle sound", run: () => soundToggle.click() },
     { label: "🎤 Toggle Laser Karaoke theme", run: () => claim.click() },
     {
@@ -2769,6 +3909,14 @@ document.querySelector("#pull").onclick = () =>
     club.pity = outcome.pity;
     const badge = pickBadge(badges, outcome.tier, Math.random());
     club.badges[badge.name] = (club.badges[badge.name] || 0) + 1;
+    if (club.badges[badge.name] > 1) {
+      club.shards = (club.shards || 0) + 1;
+    }
+    club.history ??= [];
+    club.history.unshift({ name: badge.name, tier: badge.tier, day: today });
+    if (club.history.length > 30) {
+      club.history = club.history.slice(0, 30);
+    }
     if (!club.equipped) {
       club.equipped = badge.name;
     }
@@ -3810,12 +4958,66 @@ document.querySelector("#jump-to-cart").onclick = () => {
     renderLamps();
   }
 
+  function startReaction() {
+    beginBoard(
+      1,
+      "Wait for the pad to glow green, then click it as fast as you can.",
+    );
+    const pad = document.createElement("button");
+    pad.className = "action";
+    pad.style.cssText = "width:100%;min-height:140px;font-size:1.2rem;";
+    pad.textContent = "Click to arm…";
+    board.append(pad);
+    let phase = "idle";
+    let armedAt = 0;
+    let timeout = null;
+    pad.onclick = () => {
+      if (finished) {
+        return;
+      }
+      if (phase === "idle") {
+        phase = "waiting";
+        pad.textContent = "Wait for it…";
+        pad.style.background = "#7a2c3a";
+        timeout = setTimeout(
+          () => {
+            phase = "go";
+            armedAt = performance.now();
+            pad.textContent = "CLICK!";
+            pad.style.background = "#1d7a4f";
+          },
+          1000 + Math.random() * 3000,
+        );
+      } else if (phase === "waiting") {
+        clearTimeout(timeout);
+        phase = "idle";
+        pad.style.background = "";
+        pad.textContent = "Too soon! Click to retry.";
+        status.textContent = "False start. The dolphin saw that.";
+      } else if (phase === "go") {
+        const ms = Math.round(performance.now() - armedAt);
+        phase = "idle";
+        pad.style.background = "";
+        pad.textContent = ms + " ms — click to go again.";
+        score.textContent = ms + " ms";
+        status.textContent =
+          ms < 250
+            ? "Dolphin reflexes!"
+            : ms < 400
+              ? "Solid."
+              : "The reef is judging you.";
+        awardXp(ms < 250 ? 20 : ms < 400 ? 10 : 5);
+      }
+    };
+  }
+
   const puzzles = {
     mines: startMines,
     sudoku: startSudoku,
     noughts: startNoughts,
     memory: startMemory,
     lights: startLights,
+    reaction: startReaction,
   };
   function showPuzzleMode(active) {
     puzzleControls.hidden = !active;
@@ -4476,6 +5678,13 @@ function receiveTurn(code) {
       closeService();
     }
     turn = newer ? packet.turn : saved.turn;
+    if (Array.isArray(packet.chat)) {
+      chatLog = packet.chat
+        .filter((message) => message && typeof message.text === "string")
+        .slice(-50);
+    } else if (saved && Array.isArray(saved.chat)) {
+      chatLog = saved.chat.slice(-50);
+    }
     save();
     searchBox.value = "";
     tabs.querySelector("[data-filter=all]").click();
@@ -4511,7 +5720,7 @@ invite.onclick = async () => {
   turn++;
   save();
   const bytes = new TextEncoder().encode(
-    JSON.stringify({ board: boardId, turn, tasks }),
+    JSON.stringify({ board: boardId, turn, tasks, chat: chatLog }),
   );
   const code = btoa(
     Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""),

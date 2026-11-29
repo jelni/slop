@@ -103,6 +103,8 @@
             <span id="daily-streak" role="status"></span>
             <span id="xp-chip" role="status"></span>
             <span id="quest-chip" role="status"></span>
+            <span id="coin-chip" role="status"></span>
+            <span id="presence" role="status"></span>
             <strong class="combo-meter">⚡ Typing combo ×0</strong>
           </div>
           <div
@@ -145,6 +147,19 @@
             />
             <button class="secondary">Open board</button>
           </form>
+          <button class="secondary" id="chat-toggle">💬 Board chat</button>
+          <div id="board-chat" hidden>
+            <ul id="chat-log" aria-live="polite"></ul>
+            <form id="chat-form">
+              <input
+                id="chat-input"
+                aria-label="Message the board"
+                placeholder="Message the board…"
+                maxlength="200"
+              />
+              <button class="secondary">Send + pass board</button>
+            </form>
+          </div>
           <div class="board-tools">
             <div class="tabs" role="group" aria-label="Filter missions">
               <button data-filter="all" aria-pressed="true">All orders</button>
@@ -156,6 +171,8 @@
               <option value="manual">Sort: manual</option>
               <option value="due">Sort: due date</option>
               <option value="priority">Sort: priority</option>
+              <option value="created">Sort: oldest first</option>
+              <option value="alpha">Sort: A–Z</option>
             </select>
             <input
               type="search"
@@ -199,6 +216,7 @@
             </button>
             <button class="secondary" data-puzzle="memory">Memory</button>
             <button class="secondary" data-puzzle="lights">Lights Out</button>
+            <button class="secondary" data-puzzle="reaction">Reaction time</button>
           </div>
         </section>
         <aside class="studio-spot sponsor-strip" data-spot="2"></aside>
@@ -656,6 +674,12 @@
         <label
           >Subtasks (one per line)<textarea id="edit-subtasks" rows="4"></textarea
         ></label>
+        <label
+          >Assigned to<input
+            type="text"
+            id="edit-assignee"
+            placeholder="teammate"
+        /></label>
         <div class="controls">
           <button class="action">Save changes</button
           ><button class="secondary" type="button" id="edit-cancel">
@@ -1344,11 +1368,15 @@
         <small class="priority" hidden></small>
         <small class="tags" hidden></small>
         <div class="subtasks" hidden></div>
+        <small class="age" hidden></small>
+        <small class="assignee" hidden></small>
         <select class="bucket"></select>
         <div class="card-controls">
           <button class="barcode" title="Price check">Price check</button>
           <button class="edit">Edit</button
           ><button class="duplicate" title="Duplicate task">Duplicate</button
+          ><button class="comment" title="Comments">💬</button
+          ><button class="timer" title="Start/stop timer">⏱</button
           ><button class="remove" title="Delete task">Delete</button>
         </div>
       </article>

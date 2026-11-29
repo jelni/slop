@@ -45,6 +45,8 @@ export const SORTERS = {
     (PRIORITY_RANK[b.priority || "none"] || 0) -
       (PRIORITY_RANK[a.priority || "none"] || 0) ||
     (a.due || NO_DUE).localeCompare(b.due || NO_DUE),
+  created: (a, b) => (a.createdDay || "").localeCompare(b.createdDay || ""),
+  alpha: (a, b) => a.title.localeCompare(b.title),
 };
 
 export function nextDue(task, today) {

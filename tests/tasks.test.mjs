@@ -46,6 +46,12 @@ describe("SORTERS", () => {
     assert.ok(SORTERS.priority(b, a) < 0);
     assert.ok(SORTERS.priority(c, a) > 0);
   });
+  it("created sorts oldest first", () => {
+    assert.ok(SORTERS.created(a, b) < 0);
+  });
+  it("alpha sorts by title", () => {
+    assert.ok(SORTERS.alpha({ title: "aaa" }, { title: "zzz" }) < 0);
+  });
 });
 
 describe("nextDue", () => {
