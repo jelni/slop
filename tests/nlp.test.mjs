@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { parseTaskInput } from "../js/core/nlp.js";
+
+const TODAY = "2026-06-10"; // a Wednesday
+
+describe("parseTaskInput", () => {
+  it("parses an explicit @date", () => {
+    const out = parseTaskInput("File taxes @2026-06-30", TODAY);
+    assert.equal(out.title, "File taxes");
+    assert.equal(out.due, "2026-06-30");
+  });
+  it("parses today and tomorrow", () => {
+    assert.equal(parseTaskInput("call mom today", TODAY).due, "2026-06-10");
+    assert.equal(parseTaskInput("call mom tomorrow", TODAY).due, "2026-06-11");
+  });
+  it("parses weekday keywords relative to today", () => {
+    assert.equal(parseTaskInput("ship friday", TODAY).due, "2026-06-12");
+    assert.equal(parseTaskInput("ship wednesday", TODAY).due, "2026-06-10");
+    assert.equal(parseTaskInput("ship monday", TODAY).due, "2026-06-15");
+  });
+  it("extracts #tags lowercased", () => {
+    const out = parseTaskInput("Buy milk #Groceries #Home", TODAY);
+    assert.deepEqual(out.tags, ["groceries", "home"]);
+    assert.equal(out.title, "Buy milk");
+  });
+  it("extracts !priority aliases", () => {
+    assert.equal(parseTaskInput("Fix bug !p1", TODAY).priority, "high");
+    assert.equal(parseTaskInput("Fix bug !P2", TODAY).priority, "medium");
+    assert.equal(parseTaskInput("Water plants !low", TODAY).priority, "low");
+    assert.equal(parseTaskInput("plain task", TODAY).priority, "none");
+  });
+  it("combines everything and cleans up whitespace", () => {
+    const out = parseTaskInput("  Ship report !high #Work @2026-06-12 ", TODAY);
+    assert.equal(out.due, "2026-06-12");
+    assert.equal(out.priority, "high");
+    assert.deepEqual(out.tags, ["work"]);
+    assert.equal(out.title, "Ship report");
+  });
+  it("explicit @date wins over a weekday keyword", () => {
+    const out = parseTaskInput("Ship report friday @2026-06-12", TODAY);
+    assert.equal(out.due, "2026-06-12");
+    assert.equal(out.title, "Ship report friday");
+  });
+  it("keeps the original text when nothing parses", () => {
+    const out = parseTaskInput("just a normal task", TODAY);
+    assert.equal(out.title, "just a normal task");
+    assert.equal(out.due, "");
+    assert.deepEqual(out.tags, []);
+    assert.equal(out.priority, "none");
+  });
+});

@@ -17,7 +17,11 @@ import {
   PREMIUM_OPENS,
   rollPull,
 } from "./core/gacha.js";
-import { KEYS, makeBoardKey } from "./core/storage.js";
+import { KEYS, loadJSON, makeBoardKey, saveJSON } from "./core/storage.js";
+import { parseTaskInput } from "./core/nlp.js";
+import { matchesFilter } from "./core/filters.js";
+import { formatActivity, recordActivity } from "./core/activity.js";
+import { CHANGELOG } from "./core/changelog.js";
 
 const params = new URLSearchParams(location.search);
 let boardId = params.get("board") || "";
@@ -218,6 +222,17 @@ try {
   doneDays = JSON.parse(localStorage.getItem(daysKey)) || [];
 } catch {
   doneDays = [];
+}
+
+const activityKey = KEYS.activity;
+let activity = loadJSON(localStorage, activityKey, []);
+function logActivity(action, title) {
+  activity = recordActivity(activity, {
+    action,
+    title,
+    at: new Date().toISOString(),
+  });
+  saveJSON(localStorage, activityKey, activity);
 }
 
 const announcer = document.querySelector("#announcer");
@@ -839,6 +854,7 @@ function moveTask(task, category) {
   }
   task.touchedDay = localDay();
   task.category = category;
+  logActivity("move", task.title);
   save();
   render();
   taskRows.get(task)?.querySelector(".bucket").focus();
@@ -901,6 +917,7 @@ document.querySelector("#edit-task").onsubmit = (event) => {
     return;
   }
   editingTask.touchedDay = localDay();
+  logActivity("edit", title);
   editingTask.title = title;
   editingTask.due = editDate.value;
   editingTask.priority = editPriority.value;
@@ -1441,9 +1458,7 @@ function render() {
   for (const task of tasks) {
     const snoozed = task.snoozedUntil > today;
     if (
-      (filter === "done" && !task.done) ||
-      (filter === "open" && (task.done || snoozed)) ||
-      (filter === "due" && (task.done || !task.due || snoozed)) ||
+      !matchesFilter(filter, task, today) ||
       !matchesQuery(task, query, today)
     ) {
       continue;
@@ -1670,6 +1685,7 @@ function render() {
       const position = Array.from(list.querySelectorAll(".task")).indexOf(row);
       task.touchedDay = localDay();
       task.done = checkbox.checked;
+      logActivity(task.done ? "complete" : "uncomplete", task.title);
       if (task.done) {
         delete task.snoozedUntil;
         delete task.warranty;
@@ -1746,6 +1762,7 @@ function render() {
     remove.onclick = () => {
       const position = Array.from(list.querySelectorAll(".task")).indexOf(row);
       const index = tasks.indexOf(task);
+      logActivity("delete", task.title);
       tasks.splice(index, 1);
       save();
       render();
@@ -1794,6 +1811,9 @@ function render() {
       : "All clear. Every mission is complete.",
     done: "No shipments yet. Check off a task to send it out.",
     due: "No dated tasks here. Set a due date via Edit.",
+    overdue: "Nothing overdue. The reef is calm.",
+    week: "Nothing due in the next 7 days.",
+    untagged: "Everything is tagged. Suspiciously organized.",
   };
   empty.textContent = query
     ? "No matching tasks in this view."
@@ -1928,52 +1948,15 @@ function flyIn(row, source) {
     once: true,
   });
 }
-function parseDueHint(title) {
-  let due = "";
-  let cleaned = title;
-  const explicit = /@(\d{4}-\d{2}-\d{2})\b/.exec(title);
-  const keyword =
-    /\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.exec(
-      title,
-    );
-  if (explicit) {
-    due = explicit[1];
-    cleaned = title.replace(explicit[0], "");
-  } else if (keyword) {
-    const word = keyword[1].toLowerCase();
-    if (word === "today") {
-      due = localDay();
-    } else if (word === "tomorrow") {
-      due = dateOffset(1);
-    } else {
-      const weekdays = [
-        "sunday",
-        "monday",
-        "tuesday",
-        "wednesday",
-        "thursday",
-        "friday",
-        "saturday",
-      ];
-      const delta = (weekdays.indexOf(word) - new Date().getDay() + 7) % 7;
-      due = dateOffset(delta);
-    }
-    cleaned = title.replace(keyword[0], "");
-  }
-  cleaned = cleaned
-    .replace(/[\s\-–—(:]+$/, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-  return { title: cleaned || title, due };
-}
-
 function addTask(title, source) {
-  const parsed = parseDueHint(title);
+  const parsed = parseTaskInput(title);
   const fields = {
     title: parsed.title,
     done: false,
     category: suggestBucket(parsed.title),
     due: parsed.due,
+    tags: parsed.tags,
+    priority: parsed.priority,
   };
   const task = {
     id: taskId(),
@@ -1985,6 +1968,7 @@ function addTask(title, source) {
     ...fields,
   };
   tasks.unshift(task);
+  logActivity("add", parsed.title);
   searchBox.value = "";
   if (filter === "done") {
     tabs.querySelector("[data-filter=all]").click();
@@ -3469,6 +3453,43 @@ function habitsView() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function activityLog() {
+  openService(
+    "🕘 Activity log",
+    "Latest " + Math.min(activity.length, 20) + " events",
+    "Recorded on this device only.",
+  );
+  const list = document.createElement("ul");
+  for (const entry of activity.slice(0, 20)) {
+    const item = document.createElement("li");
+    item.textContent =
+      formatActivity(entry) + " · " + new Date(entry.at).toLocaleString();
+    list.append(item);
+  }
+  serviceContent.append(list);
+  serviceButton("Back to the board", closeService, true);
+}
+
+function showChangelog() {
+  openService(
+    "📣 What's new in the reef",
+    "Changelog",
+    "Recent changes, newest first.",
+  );
+  for (const entry of CHANGELOG) {
+    const heading = document.createElement("h3");
+    heading.textContent = "v" + entry.version + " · " + entry.date;
+    const list = document.createElement("ul");
+    for (const item of entry.items) {
+      const li = document.createElement("li");
+      li.textContent = item;
+      list.append(li);
+    }
+    serviceContent.append(heading, list);
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
 function paletteCommands() {
   const clickTab = (name) => () =>
     tabs.querySelector("[data-filter=" + name + "]").click();
@@ -3484,6 +3505,11 @@ function paletteCommands() {
     { label: "🗂 Filter: on deck", run: clickTab("open") },
     { label: "🗂 Filter: shipped", run: clickTab("done") },
     { label: "🗂 Filter: due", run: clickTab("due") },
+    { label: "🗂 Filter: overdue", run: clickTab("overdue") },
+    { label: "🗂 Filter: due this week", run: clickTab("week") },
+    { label: "🗂 Filter: untagged", run: clickTab("untagged") },
+    { label: "🕘 Activity log", run: activityLog },
+    { label: "📣 What's new in the reef", run: showChangelog },
     { label: "↕ Sort: manual", run: setSort("manual") },
     { label: "↕ Sort: due date", run: setSort("due") },
     { label: "↕ Sort: priority", run: setSort("priority") },

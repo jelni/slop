@@ -1,0 +1,64 @@
+import { dayPlus, localDay } from "./dates.js";
+
+const WEEKDAYS = [
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+];
+
+const PRIORITY_WORDS = {
+  "!p1": "high",
+  "!p2": "medium",
+  "!p3": "low",
+  "!high": "high",
+  "!medium": "medium",
+  "!low": "low",
+};
+
+export function parseTaskInput(text, today = localDay()) {
+  let title = text;
+  const tags = [];
+  title = title.replace(/#([A-Za-z0-9_-]+)/g, (match, tag) => {
+    tags.push(tag.toLowerCase());
+    return " ";
+  });
+
+  let priority = "none";
+  title = title.replace(/!(p[123]|high|medium|low)\b/gi, (match) => {
+    priority = PRIORITY_WORDS[match.toLowerCase()] || priority;
+    return " ";
+  });
+
+  let due = "";
+  const explicit = /@(\d{4}-\d{2}-\d{2})\b/.exec(title);
+  const keyword =
+    /\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.exec(
+      title,
+    );
+  if (explicit) {
+    due = explicit[1];
+    title = title.replace(explicit[0], " ");
+  } else if (keyword) {
+    const word = keyword[1].toLowerCase();
+    if (word === "today") {
+      due = today;
+    } else if (word === "tomorrow") {
+      due = dayPlus(today, 1);
+    } else {
+      const weekday = new Date(today + "T12:00:00").getDay();
+      const delta = (WEEKDAYS.indexOf(word) - weekday + 7) % 7;
+      due = dayPlus(today, delta);
+    }
+    title = title.replace(keyword[0], " ");
+  }
+
+  title = title
+    .replace(/[\s\-–—(:]+$/, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return { title: title || text.trim(), due, tags, priority };
+}

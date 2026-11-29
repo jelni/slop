@@ -7,6 +7,7 @@ export const KEYS = {
   club: "tasknebula.capsule-club.v1",
   sound: "tasknebula.sound",
   cookieNotice: "tasknebula.cookie-notice",
+  activity: "tasknebula.activity.v1",
 };
 
 export function makeBoardKey(boardId) {

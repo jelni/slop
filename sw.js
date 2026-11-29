@@ -12,6 +12,10 @@ const ASSETS = [
   "./js/core/id.js",
   "./js/core/gacha.js",
   "./js/core/storage.js",
+  "./js/core/nlp.js",
+  "./js/core/filters.js",
+  "./js/core/activity.js",
+  "./js/core/changelog.js",
 ];
 
 self.addEventListener("install", (event) => {
