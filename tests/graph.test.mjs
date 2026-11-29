@@ -1,6 +1,7 @@
 import test, { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  breakCycles,
   dependencyGraph,
   nextActionable,
   findCycle,
@@ -180,5 +181,34 @@ describe("suggestBlockers", () => {
     assert.deepEqual(suggestBlockers("zzz qqq", tasks), []);
     assert.deepEqual(suggestBlockers("", tasks), []);
     assert.deepEqual(suggestBlockers("anything", null), []);
+  });
+});
+
+describe("breakCycles", () => {
+  it("removes edges until no cycle remains", () => {
+    const cyclic = [
+      { id: "x", title: "X", blocks: ["y"] },
+      { id: "y", title: "Y", blocks: ["x"] },
+      { id: "z", title: "Z", blocks: ["x"] },
+    ];
+    const fixed = breakCycles(cyclic);
+    assert.equal(findCycle(fixed), null);
+    // z still blocked by x, one x/y edge removed
+    assert.equal(fixed.find((t) => t.id === "z").blocks.length, 1);
+    const totalEdges = fixed.reduce((sum, t) => sum + t.blocks.length, 0);
+    assert.equal(totalEdges, 2); // 3 original edges minus the one breaking the cycle
+  });
+  it("leaves acyclic boards untouched", () => {
+    const ok = [
+      { id: "a", blocks: [] },
+      { id: "b", blocks: ["a"] },
+    ];
+    const fixed = breakCycles(ok);
+    assert.equal(findCycle(fixed), null);
+    assert.deepEqual(fixed.find((t) => t.id === "b").blocks, ["a"]);
+  });
+  it("handles empty input", () => {
+    assert.deepEqual(breakCycles([]), []);
+    assert.deepEqual(breakCycles(null), []);
   });
 });

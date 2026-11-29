@@ -100,6 +100,8 @@ import {
   parseBackup,
 } from "./core/backup.js";
 import {
+  breakCycles,
+  findCycle,
   nextActionable,
   renderGraph,
   suggestBlockers,
@@ -4589,6 +4591,21 @@ function graphDialog() {
     tasks.length + " task(s) on the board",
     text,
   );
+  if (findCycle(tasks)) {
+    serviceButton(
+      "🔧 Break dependency cycles",
+      () => {
+        tasks = breakCycles(tasks);
+        save();
+        render();
+        playCue("move");
+        announce("Cycles broken — the graph is acyclic now.");
+        closeService();
+        graphDialog();
+      },
+      true,
+    );
+  }
   const order = topoOrder(tasks);
   if (order.length) {
     const byId = new Map(tasks.map((task) => [task.id, task]));

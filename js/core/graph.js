@@ -118,6 +118,25 @@ export function suggestBlockers(title, tasks, limit = 3) {
     .map((entry) => entry.task);
 }
 
+export function breakCycles(tasks) {
+  let next = (tasks || []).map((task) => ({
+    ...task,
+    blocks: [...(task.blocks || [])],
+  }));
+  let guard = 100;
+  let cycle = findCycle(next);
+  while (cycle && guard-- > 0) {
+    const blockerId = cycle[0];
+    const dependentId = cycle[cycle.length - 2];
+    const task = next.find((entry) => entry.id === dependentId);
+    if (task) {
+      task.blocks = task.blocks.filter((id) => id !== blockerId);
+    }
+    cycle = findCycle(next);
+  }
+  return next;
+}
+
 const PRIORITY_RANK = { high: 0, medium: 1, low: 2, none: 3 };
 
 export function nextActionable(tasks, today) {
