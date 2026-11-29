@@ -247,8 +247,10 @@ const list = document.querySelector("#list");
 const tabs = document.querySelector(".tabs");
 const filterKey = "tasknebula.filter.v1";
 let filter = loadJSON(localStorage, filterKey, "all") || "all";
-let sortMode = "manual";
-let groupMode = "category";
+const sortKey = "tasknebula.sort.v1";
+const groupKey = "tasknebula.group.v1";
+let sortMode = loadJSON(localStorage, sortKey, "manual") || "manual";
+let groupMode = loadJSON(localStorage, groupKey, "category") || "category";
 let tasks = [
   { title: "Circle back on the vibes", done: false },
   { title: "Disrupt the grocery list", done: false },
@@ -2524,6 +2526,8 @@ function render() {
   for (const [name, lane] of lanes) {
     lane.lane.classList.toggle("collapsed", collapsedLanes.has(name));
   }
+  saveJSON(localStorage, sortKey, sortMode);
+  saveJSON(localStorage, groupKey, groupMode);
   updateHealthChip();
   updateBulkBar();
 
@@ -2862,6 +2866,10 @@ render();
 applyFlags();
 for (const button of tabs.children) {
   button.setAttribute("aria-pressed", button.dataset.filter === filter);
+}
+sortSelect.value = sortMode;
+if (groupSelect) {
+  groupSelect.value = groupMode;
 }
 spawnRecurringTemplates();
 const snapshotsKey = "tasknebula.snapshots.v1";
