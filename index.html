@@ -7714,6 +7714,9 @@ function pushQueryHistory(history, query, cap = 10) {
 }
 
 function matchesQuery(task, query, today) {
+  if (!query || !query.trim()) {
+    return true;
+  }
   return query
     .split(/\s+OR\s+/i)
     .map((part) => part.trim())
