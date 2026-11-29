@@ -2128,9 +2128,16 @@ function render() {
     if (task.tags && task.tags.length) {
       tagsBox.hidden = false;
       for (const tag of task.tags) {
-        const chip = document.createElement("span");
+        const chip = document.createElement("button");
+        chip.type = "button";
         chip.className = "tag";
         chip.textContent = "#" + tag;
+        chip.title = "Filter by #" + tag;
+        chip.onclick = () => {
+          searchBox.value = tagQuery(tag);
+          render();
+          announce("Filtered by #" + tag);
+        };
         tagsBox.append(chip);
       }
     }
