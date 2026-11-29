@@ -4775,6 +4775,24 @@ function meetingDialog() {
   serviceButton("Back to the board", closeService);
 }
 
+async function pasteFromClipboard() {
+  try {
+    const text = await navigator.clipboard.readText();
+    const lines = notesToTasks(text);
+    if (!lines.length) {
+      announce("Clipboard has no task lines.");
+      return;
+    }
+    for (const title of lines) {
+      addTask(title, input);
+    }
+    playCue("add");
+    announce("Pasted " + lines.length + " task(s) from clipboard.");
+  } catch {
+    announce("Clipboard access denied — paste into the task input instead.");
+  }
+}
+
 function spawnRecurringTemplates() {
   const result = recurringDue(templates, localDay());
   if (!result.toSpawn.length) {
@@ -6371,6 +6389,7 @@ function paletteCommands() {
       },
     },
     { label: "📥 Import ICS calendar", run: importIcs },
+    { label: "📋 Paste tasks from clipboard", run: pasteFromClipboard },
     { label: "🎬 Year in review", run: wrappedDialog },
     { label: "🗄 Auto-archive shipped (>30d)", run: autoArchive },
     { label: "💾 Storage usage", run: storageUsage },
