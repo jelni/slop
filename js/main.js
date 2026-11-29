@@ -5585,10 +5585,12 @@ function wrappedDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
-function autoArchive() {
-  const { keep, archived } = partitionArchived(tasks, localDay(), 30);
+function autoArchive(days = 30, silentEmpty = false) {
+  const { keep, archived } = partitionArchived(tasks, localDay(), days);
   if (!archived.length) {
-    announce("Nothing old enough to archive.");
+    if (!silentEmpty) {
+      announce("Nothing old enough to archive.");
+    }
     return;
   }
   const ledger = returnsLedger();
@@ -5602,7 +5604,9 @@ function autoArchive() {
   announce(
     "Archived " +
       archived.length +
-      " shipped tasks (>30d). Trash can restore them.",
+      " shipped tasks (>" +
+      days +
+      "d). Trash can restore them.",
   );
 }
 
@@ -6644,7 +6648,8 @@ function paletteCommands() {
     { label: "📥 Import ICS calendar", run: importIcs },
     { label: "📋 Paste tasks from clipboard", run: pasteFromClipboard },
     { label: "🎬 Year in review", run: wrappedDialog },
-    { label: "🗄 Auto-archive shipped (>30d)", run: autoArchive },
+    { label: "🗄 Auto-archive shipped (>30d)", run: () => autoArchive(30) },
+    { label: "🧹 Archive all shipped now", run: () => autoArchive(0) },
     {
       label: "⚡ Boost overdue tasks to high",
       run: () => {
