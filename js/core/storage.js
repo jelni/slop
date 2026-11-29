@@ -23,6 +23,8 @@ export const KEYS = {
   density: "tasknebula.density",
   confettiLevel: "tasknebula.confetti-level",
   dyslexicFont: "tasknebula.dyslexic-font",
+  mood: "tasknebula.mood.v1",
+  energy: "tasknebula.energy",
 };
 
 export function makeBoardKey(boardId) {

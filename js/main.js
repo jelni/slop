@@ -107,6 +107,9 @@ import {
 import { splitTitle } from "./core/split.js";
 import { QUOTES, randomQuote } from "./core/quotes.js";
 import { SKILLS, skillBranches, unlockedSkills } from "./core/skills.js";
+import { staleTasks } from "./core/stale.js";
+import { GOALS, allGoalProgress } from "./core/goals.js";
+import { MOODS, moodTrend, recordMood } from "./core/mood.js";
 
 const DENSITIES = ["comfortable", "compact"];
 const CONFETTI_LEVELS = ["off", "low", "high"];
@@ -464,7 +467,9 @@ try {
 
 const activityKey = KEYS.activity;
 let activity = loadJSON(localStorage, activityKey, []);
+let lastActivityAt = Date.now();
 function logActivity(action, title, task) {
+  lastActivityAt = Date.now();
   activity = recordActivity(activity, {
     action,
     title,
@@ -4964,6 +4969,99 @@ function skillTreeDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+const moodKey = KEYS.mood;
+let moodLog = loadJSON(localStorage, moodKey, []);
+const energyKey = KEYS.energy;
+const ENERGY_LEVELS = ["low", "medium", "high"];
+let energy = loadJSON(localStorage, energyKey, "medium");
+if (!ENERGY_LEVELS.includes(energy)) {
+  energy = "medium";
+}
+
+const NUDGES = [
+  "The reef is quiet. Any task worth shipping?",
+  "Idle hands are the dolphin's workshop.",
+  "Your streak is watching you.",
+  "A capsule pull is free once a day, you know.",
+];
+setInterval(() => {
+  if (document.hidden || pinLock.hidden === false) {
+    return;
+  }
+  if (Date.now() - lastActivityAt > 10 * 60 * 1000) {
+    announce(NUDGES[Math.floor(Math.random() * NUDGES.length)]);
+    lastActivityAt = Date.now();
+  }
+}, 60000);
+
+function staleDialog() {
+  const stale = staleTasks(tasks, localDay());
+  openService(
+    "🕸 Stale tasks",
+    stale.length + " open for 30+ days",
+    "Kill them, snooze them, or let them fossilize.",
+  );
+  const list = document.createElement("ul");
+  for (const task of stale) {
+    const item = document.createElement("li");
+    item.textContent = task.title + " (since " + (task.createdDay || "?") + ")";
+    list.append(item);
+  }
+  serviceContent.append(list);
+  serviceButton("Back to the board", closeService, true);
+}
+
+function goalsDialog() {
+  const stats = { shipped: catLedger.length, streak: currentStreak() };
+  const progress = allGoalProgress(stats);
+  openService(
+    "🎯 Goals",
+    progress.filter((p) => p.done).length + "/" + progress.length + " complete",
+    "",
+  );
+  const list = document.createElement("ul");
+  for (const p of progress) {
+    const item = document.createElement("li");
+    item.textContent =
+      (p.done ? "✅ " : "⬜ ") +
+      p.goal.label +
+      " — " +
+      p.value +
+      "/" +
+      p.target +
+      " (" +
+      p.pct +
+      "%)";
+    list.append(item);
+  }
+  serviceContent.append(list);
+  serviceButton("Back to the board", closeService, true);
+}
+
+function moodDialog() {
+  const trend = moodTrend(moodLog);
+  openService(
+    "🌡 Mood log",
+    trend ? "7-day average: " + trend.toFixed(1) + "/4" : "No moods logged",
+    "How are you feeling today?",
+  );
+  const row = document.createElement("div");
+  for (const mood of MOODS) {
+    const button = document.createElement("button");
+    button.className = "action";
+    button.textContent = mood;
+    button.onclick = () => {
+      moodLog = recordMood(moodLog, mood);
+      saveJSON(localStorage, moodKey, moodLog);
+      announce("Mood logged: " + mood);
+      closeService();
+    };
+    row.append(button);
+  }
+  serviceContent.append(row);
+  serviceButton("Back to the board", closeService, true);
+}
+
 function paletteCommands() {
   const clickTab = (name) => () =>
     tabs.querySelector("[data-filter=" + name + "]").click();
@@ -5032,6 +5130,20 @@ function paletteCommands() {
     },
     { label: "💬 Quote of the day", run: quoteDialog },
     { label: "🌳 Skill tree", run: skillTreeDialog },
+    { label: "🕸 Stale tasks (30+ days)", run: staleDialog },
+    { label: "🎯 Goals", run: goalsDialog },
+    { label: "🌡 Log mood", run: moodDialog },
+    {
+      label: "⚡ Energy: " + energy,
+      run: () => {
+        energy =
+          ENERGY_LEVELS[
+            (ENERGY_LEVELS.indexOf(energy) + 1) % ENERGY_LEVELS.length
+          ];
+        saveJSON(localStorage, energyKey, energy);
+        announce("Energy level: " + energy);
+      },
+    },
     { label: "✂️ Split first open task", run: splitFirstOpen },
     {
       label: "🚩 Toggle privacy theater",
