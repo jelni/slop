@@ -9,6 +9,7 @@ import {
 } from "../js/core/graph.js";
 import {
   formatDuration,
+  readingTimeMinutes,
   liveTimeMs,
   startTimer,
   stopTimer,
@@ -149,5 +150,15 @@ describe("nextActionable", () => {
     );
     assert.equal(nextActionable([], today), null);
     assert.equal(nextActionable(null, today), null);
+  });
+});
+
+describe("readingTimeMinutes", () => {
+  it("estimates minutes at 200 wpm with a 1-minute floor", () => {
+    assert.equal(readingTimeMinutes(""), 0);
+    assert.equal(readingTimeMinutes("one two three"), 1);
+    assert.equal(readingTimeMinutes("word ".repeat(200)), 1);
+    assert.equal(readingTimeMinutes("word ".repeat(201)), 2);
+    assert.equal(readingTimeMinutes("word ".repeat(400), 100), 4);
   });
 });

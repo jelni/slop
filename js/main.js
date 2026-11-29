@@ -6223,6 +6223,10 @@ function renderDetail() {
     ["Blocked by", model.dependents.join(", ") || "—"],
     ["Reactions", reactionSummary(model.reactions) || "—"],
     [
+      "Reading time",
+      model.readingMinutes ? model.readingMinutes + " min" : "—",
+    ],
+    [
       "Status",
       model.done
         ? "shipped"
@@ -6245,6 +6249,13 @@ function renderDetail() {
     const tagLine = document.createElement("p");
     tagLine.textContent = model.tags.map((tag) => "#" + tag).join(" ");
     detailBody.append(tagLine);
+  }
+  if (model.notes) {
+    const notesTitle = document.createElement("h4");
+    notesTitle.textContent = "Notes";
+    const notes = document.createElement("p");
+    notes.textContent = model.notes;
+    detailBody.append(notesTitle, notes);
   }
   if (model.history.length) {
     const histTitle = document.createElement("h4");

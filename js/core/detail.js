@@ -1,4 +1,5 @@
 import { localDay } from "./dates.js";
+import { readingTimeMinutes } from "./time.js";
 
 export function taskDetailModel(task, tasks, history = [], today = localDay()) {
   const blockers = (task.blocks || [])
@@ -34,6 +35,8 @@ export function taskDetailModel(task, tasks, history = [], today = localDay()) {
     reactions: task.reactions || {},
     age,
     createdDay: task.createdDay || today,
+    notes: task.notes || "",
+    readingMinutes: readingTimeMinutes(task.notes),
     history: history.filter((entry) => entry.taskId === task.id).slice(0, 10),
   };
 }

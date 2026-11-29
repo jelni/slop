@@ -35,6 +35,17 @@ export function liveTimeMs(task, now = Date.now()) {
   return (task.timeMs || 0) + (task.timerStarted ? now - task.timerStarted : 0);
 }
 
+export function readingTimeMinutes(text, wpm = 200) {
+  const words = String(text || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  if (!words) {
+    return 0;
+  }
+  return Math.max(1, Math.ceil(words / wpm));
+}
+
 export function timeReport(tasks, now = Date.now()) {
   const rows = tasks
     .map((task) => ({
