@@ -14,7 +14,12 @@ describe("cards", () => {
   });
   it("shuffle preserves the deck", () => {
     const deck = buildDeck();
-    assert.deepEqual([...shuffleDeck(deck, () => 0)].sort((a, b) => a.value - b.value).map((c) => c.value), [...deck].map((c) => c.value).sort((a, b) => a - b));
+    assert.deepEqual(
+      [...shuffleDeck(deck, () => 0)]
+        .sort((a, b) => a.value - b.value)
+        .map((c) => c.value),
+      [...deck].map((c) => c.value).sort((a, b) => a - b),
+    );
   });
   it("compareGuess", () => {
     const five = { value: 5 };

@@ -22,6 +22,12 @@ import {
   streakCountdown,
 } from "./core/schedule.js";
 import { evaluateAwards } from "./core/awards.js";
+import {
+  bucketDistribution,
+  completionTrend,
+  pacePrediction,
+  weekdayHistogram,
+} from "./core/stats.js";
 import { stationId as makeStationId, taskId } from "./core/id.js";
 import {
   BADGES,
@@ -111,6 +117,7 @@ let tasks = [
   { title: "Achieve inbox singularity", done: true },
 ];
 
+let readOnly = false;
 try {
   const saved = localStorage.getItem(boardKey());
   if (saved !== null) {
@@ -127,10 +134,50 @@ try {
   document.querySelector("#storage").textContent = "Local save unavailable";
 }
 
+if (location.hash.startsWith("#view=")) {
+  try {
+    const bytes = Uint8Array.from(atob(location.hash.slice(6)), (char) =>
+      char.charCodeAt(0),
+    );
+    const data = JSON.parse(new TextDecoder().decode(bytes));
+    tasks = Array.isArray(data) ? data : data.tasks;
+    for (const task of tasks) {
+      normalizeTask(task);
+    }
+    readOnly = true;
+  } catch {
+    announce("That read-only link could not be opened.");
+  }
+}
+
+const boardChannel = new BroadcastChannel("tasknebula-board");
+boardChannel.onmessage = (event) => {
+  if (!event.data || event.data.key !== boardKey() || !event.data.payload) {
+    return;
+  }
+  try {
+    const data = JSON.parse(event.data.payload);
+    tasks = boardId ? data.tasks : data;
+    for (const task of tasks) {
+      normalizeTask(task);
+    }
+    render();
+  } catch {
+    // Ignore malformed remote updates.
+  }
+};
+
 function save() {
+  if (readOnly) {
+    return;
+  }
   try {
     const data = boardId ? { turn, tasks, chat: chatLog } : tasks;
     localStorage.setItem(boardKey(), JSON.stringify(data));
+    boardChannel.postMessage({
+      key: boardKey(),
+      payload: JSON.stringify(data),
+    });
   } catch {
     document.querySelector("#storage").textContent = "Local save unavailable";
   }
@@ -265,6 +312,13 @@ for (const task of tasks) {
   task.category = savedBucket ? savedBucket.name : suggestBucket(task.title);
 }
 
+if (readOnly) {
+  document.body.classList.add("readonly");
+  const banner = document.querySelector("#readonly-banner");
+  if (banner) {
+    banner.hidden = false;
+  }
+}
 save();
 const searchBox = document.querySelector("#task-search");
 const editor = document.querySelector("#task-editor");
@@ -4123,6 +4177,92 @@ function capsuleWorkshop() {
   serviceButton("Back to the reef", closeService, true);
 }
 
+function publishSnapshot() {
+  const payload = boardId ? { turn, tasks, chat: chatLog } : tasks;
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let binary = "";
+  for (let index = 0; index < bytes.length; index += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + 8192));
+  }
+  const url = location.href.split("#")[0] + "#view=" + btoa(binary);
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(url).then(
+      () => announce("Read-only link copied."),
+      () => announce(url),
+    );
+  } else {
+    announce(url);
+  }
+}
+
+function chartsDialog() {
+  openService(
+    "📊 TN-Analytics · charts",
+    "Charts",
+    "Rendered on canvas, locally sourced.",
+  );
+  const canvas = document.createElement("canvas");
+  canvas.width = 640;
+  canvas.height = 320;
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute(
+    "aria-label",
+    "Pie chart of task buckets, weekday histogram and 14-day completion trend",
+  );
+  const ctx = canvas.getContext("2d");
+  const palette = ["#68faff", "#ff77bb", "#ffd75c", "#ac83ff", "#81ffb4"];
+  const dist = bucketDistribution(tasks, buckets).filter(
+    (entry) => entry.count,
+  );
+  const total = dist.reduce((sum, entry) => sum + entry.count, 0) || 1;
+  let angle = -Math.PI / 2;
+  dist.forEach((entry, index) => {
+    ctx.fillStyle = palette[index % palette.length];
+    ctx.beginPath();
+    ctx.moveTo(110, 150);
+    ctx.arc(110, 150, 100, angle, angle + (entry.count / total) * Math.PI * 2);
+    ctx.fill();
+    angle += (entry.count / total) * Math.PI * 2;
+  });
+  const weekdays = weekdayHistogram(doneDays);
+  const maxWeek = Math.max(1, ...weekdays);
+  weekdays.forEach((count, index) => {
+    ctx.fillStyle = "#9fd8ff";
+    ctx.fillRect(
+      250 + index * 24,
+      280 - (count / maxWeek) * 100,
+      18,
+      (count / maxWeek) * 100,
+    );
+  });
+  const trend = completionTrend(doneDays, 14);
+  ctx.strokeStyle = "#81ffb4";
+  ctx.beginPath();
+  trend.forEach((point, index) => {
+    const x = 430 + index * 14;
+    const y = 280 - point.count * 100;
+    if (index === 0) {
+      ctx.moveTo(x, y);
+    } else {
+      ctx.lineTo(x, y);
+    }
+  });
+  ctx.stroke();
+  serviceContent.append(canvas);
+  const prediction = pacePrediction(tasks, doneDays);
+  if (prediction) {
+    const note = document.createElement("p");
+    note.textContent =
+      "Pace: " +
+      prediction.perDay +
+      " shipments/day · open board clears in ~" +
+      prediction.daysLeft +
+      " days.";
+    serviceContent.append(note);
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
 function rageQuit() {
   for (const meter of document.querySelectorAll(".combo-meter")) {
     meter.textContent = "⚡ Typing combo ×0";
@@ -4604,6 +4744,10 @@ function paletteCommands() {
     { label: "⌨ Keyboard shortcuts", run: showShortcuts },
     { label: "🏆 Arcade records", run: arcadeRecords },
     { label: "🛠 Capsule workshop", run: capsuleWorkshop },
+    { label: "📊 Charts & pace prediction", run: chartsDialog },
+    ...(readOnly
+      ? []
+      : [{ label: "🔗 Publish read-only link", run: publishSnapshot }]),
     { label: "🔊 Toggle sound", run: () => soundToggle.click() },
     { label: "🎤 Toggle Laser Karaoke theme", run: () => claim.click() },
     {
