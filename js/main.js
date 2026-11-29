@@ -468,25 +468,29 @@ function addTypingSparks(field, powered) {
   }
 }
 
-const comboFields = [];
 for (const field of [input, editName]) {
   const meter =
     field === input
       ? document.querySelector(".streak-strip .combo-meter")
       : editor.querySelector(".combo-meter");
-  const entry = { meter, combo: 0, timeout: null };
-  comboFields.push(entry);
+  let combo = 0;
+  let timeout;
+  function resetCombo() {
+    clearTimeout(timeout);
+    combo = 0;
+    meter.textContent = "⚡ Typing combo ×0";
+    meter.classList.remove("power-on");
+  }
   field.addEventListener("input", (event) => {
     if (event.inputType !== "insertText" || !event.data || event.isComposing) {
       return;
     }
-    entry.combo++;
-    const powered = entry.combo >= 8;
-    meter.textContent =
-      (powered ? "⚡ POWER ×" : "⚡ Typing combo ×") + entry.combo;
+    combo++;
+    const powered = combo >= 8;
+    meter.textContent = (powered ? "⚡ POWER ×" : "⚡ Typing combo ×") + combo;
     meter.classList.toggle("power-on", powered);
-    clearTimeout(entry.timeout);
-    entry.timeout = setTimeout(resetCombo, 1400);
+    clearTimeout(timeout);
+    timeout = setTimeout(resetCombo, 1400);
     if (!reducedMotion.matches) {
       addTypingSparks(field, powered);
       if (powered) {
@@ -503,15 +507,6 @@ for (const field of [input, editName]) {
   });
   field.addEventListener("blur", resetCombo);
   field.form.addEventListener("submit", resetCombo);
-}
-
-function resetCombo() {
-  for (const entry of comboFields) {
-    clearTimeout(entry.timeout);
-    entry.combo = 0;
-    entry.meter.textContent = "⚡ Typing combo ×0";
-    entry.meter.classList.remove("power-on");
-  }
 }
 
 function launchConfetti(show) {
@@ -2852,6 +2847,66 @@ function timesheet() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function startReaction() {
+  const cabinet = document.querySelector("#arcade-machine");
+  const board = cabinet.querySelector("#puzzle-board");
+  const status = cabinet.querySelector("#arcade-status");
+  const score = cabinet.querySelector("#arcade-score");
+  const help = cabinet.querySelector("#arcade-help");
+  const claimReport = cabinet.querySelector("#mine-claim");
+  claimReport.hidden = true;
+  claimReport.onclick = null;
+  board.style.setProperty("--columns", 1);
+  board.replaceChildren();
+  help.textContent =
+    "Wait for the pad to glow green, then click it as fast as you can.";
+  status.textContent = "";
+  score.textContent = "";
+  const pad = document.createElement("button");
+  pad.className = "action";
+  pad.style.cssText = "width:100%;min-height:140px;font-size:1.2rem;";
+  pad.textContent = "Click to arm…";
+  board.append(pad);
+  let phase = "idle";
+  let armedAt = 0;
+  let timeout = null;
+  pad.onclick = () => {
+    if (phase === "idle") {
+      phase = "waiting";
+      pad.textContent = "Wait for it…";
+      pad.style.background = "#7a2c3a";
+      timeout = setTimeout(
+        () => {
+          phase = "go";
+          armedAt = performance.now();
+          pad.textContent = "CLICK!";
+          pad.style.background = "#1d7a4f";
+        },
+        1000 + Math.random() * 3000,
+      );
+    } else if (phase === "waiting") {
+      clearTimeout(timeout);
+      phase = "idle";
+      pad.style.background = "";
+      pad.textContent = "Too soon! Click to retry.";
+      status.textContent = "False start. The dolphin saw that.";
+    } else if (phase === "go") {
+      const ms = Math.round(performance.now() - armedAt);
+      phase = "idle";
+      pad.style.background = "";
+      pad.textContent = ms + " ms — click to go again.";
+      score.textContent = ms + " ms";
+      status.textContent =
+        ms < 250
+          ? "Dolphin reflexes!"
+          : ms < 400
+            ? "Solid."
+            : "The reef is judging you.";
+      awardXp(ms < 250 ? 20 : ms < 400 ? 10 : 5);
+    }
+  };
+}
+
 function calendarView() {
   const now = new Date();
   const year = now.getFullYear();
@@ -3369,7 +3424,10 @@ function tenPull() {
 }
 
 function rageQuit() {
-  resetCombo();
+  for (const meter of document.querySelectorAll(".combo-meter")) {
+    meter.textContent = "⚡ Typing combo ×0";
+    meter.classList.remove("power-on");
+  }
   if (!achievements.includes("dramatic-exit")) {
     achievements.push("dramatic-exit");
     try {
@@ -4956,59 +5014,6 @@ document.querySelector("#jump-to-cart").onclick = () => {
       score.textContent = "Switches " + moves;
     }
     renderLamps();
-  }
-
-  function startReaction() {
-    beginBoard(
-      1,
-      "Wait for the pad to glow green, then click it as fast as you can.",
-    );
-    const pad = document.createElement("button");
-    pad.className = "action";
-    pad.style.cssText = "width:100%;min-height:140px;font-size:1.2rem;";
-    pad.textContent = "Click to arm…";
-    board.append(pad);
-    let phase = "idle";
-    let armedAt = 0;
-    let timeout = null;
-    pad.onclick = () => {
-      if (finished) {
-        return;
-      }
-      if (phase === "idle") {
-        phase = "waiting";
-        pad.textContent = "Wait for it…";
-        pad.style.background = "#7a2c3a";
-        timeout = setTimeout(
-          () => {
-            phase = "go";
-            armedAt = performance.now();
-            pad.textContent = "CLICK!";
-            pad.style.background = "#1d7a4f";
-          },
-          1000 + Math.random() * 3000,
-        );
-      } else if (phase === "waiting") {
-        clearTimeout(timeout);
-        phase = "idle";
-        pad.style.background = "";
-        pad.textContent = "Too soon! Click to retry.";
-        status.textContent = "False start. The dolphin saw that.";
-      } else if (phase === "go") {
-        const ms = Math.round(performance.now() - armedAt);
-        phase = "idle";
-        pad.style.background = "";
-        pad.textContent = ms + " ms — click to go again.";
-        score.textContent = ms + " ms";
-        status.textContent =
-          ms < 250
-            ? "Dolphin reflexes!"
-            : ms < 400
-              ? "Solid."
-              : "The reef is judging you.";
-        awardXp(ms < 250 ? 20 : ms < 400 ? 10 : 5);
-      }
-    };
   }
 
   const puzzles = {
