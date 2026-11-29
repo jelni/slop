@@ -721,6 +721,12 @@ const relativeDatesKey = "tasknebula.relative-dates";
 let relativeDates = loadJSON(localStorage, relativeDatesKey, false);
 const quietKey = "tasknebula.quiet-hours";
 let quietOn = loadJSON(localStorage, quietKey, false);
+const quietStartKey = "tasknebula.quiet-start";
+const QUIET_STARTS = [18, 20, 22];
+let quietStart = Number(loadJSON(localStorage, quietStartKey, 22));
+if (!QUIET_STARTS.includes(quietStart)) {
+  quietStart = 22;
+}
 
 const themeCfgKey = "tasknebula.theme-cfg";
 let themeCfg = loadJSON(localStorage, themeCfgKey, {
@@ -3065,7 +3071,7 @@ function checkDueReminders() {
     !remindersEnabled ||
     !("Notification" in window) ||
     Notification.permission !== "granted" ||
-    (quietOn && quietHours(new Date()))
+    (quietOn && quietHours(new Date(), quietStart, 8))
   ) {
     return;
   }
@@ -3142,7 +3148,7 @@ function maybeDigest() {
     !remindersEnabled ||
     !("Notification" in window) ||
     Notification.permission !== "granted" ||
-    (quietOn && quietHours(new Date()))
+    (quietOn && quietHours(new Date(), quietStart, 8))
   ) {
     return;
   }
@@ -5080,9 +5086,16 @@ function toggleQuietHours() {
   saveJSON(localStorage, quietKey, quietOn);
   announce(
     quietOn
-      ? "Quiet hours on (22:00–08:00, no notifications)."
+      ? "Quiet hours on (" + quietStart + ":00\u201308:00, no notifications)."
       : "Quiet hours off.",
   );
+}
+
+function cycleQuietStart() {
+  quietStart =
+    QUIET_STARTS[(QUIET_STARTS.indexOf(quietStart) + 1) % QUIET_STARTS.length];
+  saveJSON(localStorage, quietStartKey, quietStart);
+  announce("Quiet hours now start at " + quietStart + ":00.");
 }
 
 function showShortcuts() {
@@ -6544,6 +6557,10 @@ function paletteCommands() {
     {
       label: "🔕 Toggle quiet hours (" + (quietOn ? "on" : "off") + ")",
       run: toggleQuietHours,
+    },
+    {
+      label: "🌙 Quiet-hours start (" + quietStart + ":00)",
+      run: cycleQuietStart,
     },
     { label: "🎨 Cycle accent color", run: () => cycleTheme("accent") },
     { label: "⬜ Cycle corner radius", run: () => cycleTheme("radius") },
