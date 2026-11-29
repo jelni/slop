@@ -57,7 +57,9 @@ test("habitWeek returns the last 7 days ending today", () => {
   assert.equal(week[5].day, "2026-06-09");
   assert.equal(week[5].done, false);
   assert.equal(week[0].day, "2026-06-04");
-  assert.equal(week[0].done, true);
+  assert.equal(week[0].done, false);
+  assert.equal(week[1].day, "2026-06-05");
+  assert.equal(week[1].done, true);
 });
 
 test("habitStreak counts consecutive days ending today or yesterday", () => {
