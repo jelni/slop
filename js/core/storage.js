@@ -11,6 +11,7 @@ export const KEYS = {
   webhook: "tasknebula.webhook.v1",
   flags: "tasknebula.flags.v1",
   adPace: "tasknebula.ad-pace.v1",
+  prestige: "tasknebula.prestige.v1",
 };
 
 export function makeBoardKey(boardId) {

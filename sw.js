@@ -23,6 +23,9 @@ const ASSETS = [
   "./js/core/trivia.js",
   "./js/core/boss.js",
   "./js/core/ads.js",
+  "./js/core/twenty48.js",
+  "./js/core/prestige.js",
+  "./js/core/merge.js",
 ];
 
 self.addEventListener("install", (event) => {

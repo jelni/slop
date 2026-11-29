@@ -29,6 +29,15 @@ import { DEFAULT_FLAGS, isEnabled, toggleFlag } from "./core/flags.js";
 import { QUESTIONS, pickQuestions } from "./core/trivia.js";
 import { bossState } from "./core/boss.js";
 import { AD_PACES, adDelayMs, paceByIndex } from "./core/ads.js";
+import {
+  GRID_SIZE,
+  addRandomTile,
+  canMove,
+  moveGrid,
+  newGrid,
+} from "./core/twenty48.js";
+import { canPrestige, prestigeReward } from "./core/prestige.js";
+import { mergeTasks } from "./core/merge.js";
 
 const params = new URLSearchParams(location.search);
 let boardId = params.get("board") || "";
@@ -280,6 +289,8 @@ function announce(message) {
 }
 
 const xpKey = KEYS.xp;
+const prestigeKey = KEYS.prestige;
+let prestige = loadJSON(localStorage, prestigeKey, 0);
 let xp = 0;
 try {
   xp = JSON.parse(localStorage.getItem(xpKey)) || 0;
@@ -288,7 +299,12 @@ try {
 }
 function updateXpChip() {
   document.querySelector("#xp-chip").textContent =
-    "⭐ Lv " + levelFor(xp) + " · " + xp + " XP";
+    "⭐ Lv " +
+    levelFor(xp) +
+    " · " +
+    xp +
+    " XP" +
+    (prestige > 0 ? " · ✨×" + prestige : "");
 }
 function awardXp(points) {
   xp += points;
@@ -3619,6 +3635,72 @@ function webhookSettings() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function prestigeNow() {
+  if (!canPrestige(levelFor(xp))) {
+    announce(
+      "Prestige unlocks at level " +
+        10 +
+        " (currently Lv " +
+        levelFor(xp) +
+        ")",
+    );
+    return;
+  }
+  xp = 0;
+  saveJSON(localStorage, xpKey, xp);
+  prestige++;
+  saveJSON(localStorage, prestigeKey, prestige);
+  awardCoins(prestigeReward(prestige));
+  updateXpChip();
+  announce(
+    "✨ Prestige " +
+      prestige +
+      "! Level reset, +" +
+      prestigeReward(prestige) +
+      " coins",
+  );
+}
+
+function mergeDialog() {
+  if (tasks.length < 2) {
+    announce("Need at least two tasks to merge");
+    return;
+  }
+  openService(
+    "🔀 Merge tasks",
+    "Combine two tasks into one",
+    "Tags, subtasks, blockers, earliest due date, and highest priority carry over.",
+  );
+  const first = document.createElement("select");
+  const second = document.createElement("select");
+  for (const task of tasks) {
+    first.add(new Option(task.title, task.id));
+    second.add(new Option(task.title, task.id));
+  }
+  second.selectedIndex = 1;
+  serviceContent.append(first, document.createElement("br"), second);
+  serviceButton(
+    "Merge",
+    () => {
+      const a = tasks.find((task) => task.id === first.value);
+      const b = tasks.find((task) => task.id === second.value);
+      if (!a || !b || a === b) {
+        return;
+      }
+      const merged = mergeTasks(a, b);
+      tasks[tasks.indexOf(a)] = merged;
+      tasks.splice(tasks.indexOf(b), 1);
+      logActivity("edit", merged.title, merged);
+      save();
+      render();
+      closeService();
+      announce("Merged into “" + merged.title + "”");
+    },
+    true,
+  );
+  serviceButton("Back to the board", closeService, true);
+}
+
 function paletteCommands() {
   const clickTab = (name) => () =>
     tabs.querySelector("[data-filter=" + name + "]").click();
@@ -3640,6 +3722,8 @@ function paletteCommands() {
     { label: "🕘 Activity log", run: activityLog },
     { label: "🔒 Blocked tasks", run: blockedList },
     { label: "🪝 Webhook settings", run: webhookSettings },
+    { label: "✨ Prestige (Lv 10+)", run: prestigeNow },
+    { label: "🔀 Merge two tasks", run: mergeDialog },
     {
       label: "🚩 Toggle ads",
       run: () => {
@@ -5194,6 +5278,64 @@ document.querySelector("#jump-to-cart").onclick = () => {
     renderLamps();
   }
 
+  function start2048() {
+    beginBoard(
+      GRID_SIZE,
+      "Merge tiles to reach 2048. Use the arrow pad below the board.",
+    );
+    let grid = addRandomTile(addRandomTile(newGrid(GRID_SIZE)));
+    let total = 0;
+    let celebrated = new Set();
+    const squares = makeSquares(GRID_SIZE * GRID_SIZE, () => {});
+    function paintGrid() {
+      for (const [index, cell] of squares.entries()) {
+        const value = grid[index];
+        cell.textContent = value || "";
+        cell.classList.toggle("filled", value > 0);
+        cell.setAttribute("aria-label", squareLabel(index, value || "empty"));
+      }
+    }
+    function doMove(dir) {
+      const result = moveGrid(grid, dir, GRID_SIZE);
+      if (!result.moved) {
+        return;
+      }
+      grid = addRandomTile(result.grid);
+      total += result.gained;
+      score.textContent = String(total);
+      for (const value of [128, 256, 512, 1024, 2048]) {
+        if (grid.includes(value) && !celebrated.has(value)) {
+          celebrated.add(value);
+          awardXp(value / 8);
+          status.textContent = "Tile " + value + "! +" + value / 8 + " XP";
+        }
+      }
+      paintGrid();
+      if (!canMove(grid, GRID_SIZE)) {
+        endPuzzle("Game over. Final score " + total);
+        awardXp(Math.floor(total / 20));
+      }
+    }
+    const pad = document.createElement("div");
+    pad.style.cssText =
+      "display:flex;gap:.4rem;justify-content:center;margin-top:.6rem";
+    for (const [dir, label] of [
+      ["left", "◀"],
+      ["up", "▲"],
+      ["down", "▼"],
+      ["right", "▶"],
+    ]) {
+      const button = document.createElement("button");
+      button.className = "secondary";
+      button.textContent = label;
+      button.setAttribute("aria-label", dir);
+      button.onclick = () => doMove(dir);
+      pad.append(button);
+    }
+    board.append(pad);
+    paintGrid();
+  }
+
   function startTrivia() {
     const questions = pickQuestions(QUESTIONS, Math.random, 5);
     let index = 0;
@@ -5253,6 +5395,7 @@ document.querySelector("#jump-to-cart").onclick = () => {
     lights: startLights,
     reaction: startReaction,
     trivia: startTrivia,
+    2048: start2048,
   };
   function showPuzzleMode(active) {
     puzzleControls.hidden = !active;
