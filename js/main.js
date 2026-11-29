@@ -122,7 +122,7 @@ import {
   removeHabit,
   toggleHabitDay,
 } from "./core/habits.js";
-import { formatDuration, timeReport } from "./core/time.js";
+import { formatDuration, liveTimeMs, timeReport } from "./core/time.js";
 import { KEYS, loadJSON, makeBoardKey, saveJSON } from "./core/storage.js";
 import { parseTaskInput } from "./core/nlp.js";
 import { matchesFilter } from "./core/filters.js";
@@ -2048,12 +2048,14 @@ function render() {
   const openEst = tasks
     .filter((task) => !task.done)
     .reduce((sum, task) => sum + (task.est || 0), 0);
+  const trackedMs = tasks.reduce((sum, task) => sum + liveTimeMs(task), 0);
   document.querySelector(".count").textContent =
     completed +
     " / " +
     tasks.length +
     " complete" +
-    (openEst ? " · ~" + formatDuration(openEst * 60000) + " open est" : "");
+    (openEst ? " · ~" + formatDuration(openEst * 60000) + " open est" : "") +
+    (trackedMs ? " · ⏱ " + formatDuration(trackedMs) + " tracked" : "");
 
   for (const task of tasks) {
     const snoozed = task.snoozedUntil > today;
