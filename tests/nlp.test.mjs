@@ -50,3 +50,15 @@ describe("parseTaskInput", () => {
     assert.equal(out.priority, "none");
   });
 });
+
+describe("parseTaskInput estimates", () => {
+  it("parses ~30m estimates", () => {
+    const out = parseTaskInput("Fix printer ~30m friday", TODAY);
+    assert.equal(out.est, 30);
+    assert.equal(out.title, "Fix printer");
+    assert.equal(out.due, "2026-06-12");
+  });
+  it("defaults est to 0", () => {
+    assert.equal(parseTaskInput("plain task", TODAY).est, 0);
+  });
+});

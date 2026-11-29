@@ -4,10 +4,15 @@ import { levelFor, xpGainFor } from "./core/xp.js";
 import {
   BUCKETS,
   nextDue,
+  normalizeTask,
+  pinnedFirst,
   shuffled,
   SORTERS,
   suggestBucket,
+  taskOfTheDay,
 } from "./core/tasks.js";
+import { GROUP_MODES, STATUS_LANES, laneKeyFor } from "./core/groups.js";
+import { boardHealth } from "./core/health.js";
 import { stationId as makeStationId, taskId } from "./core/id.js";
 import {
   BADGES,
@@ -22,7 +27,7 @@ import { parseTaskInput } from "./core/nlp.js";
 import { matchesFilter } from "./core/filters.js";
 import { formatActivity, recordActivity } from "./core/activity.js";
 import { CHANGELOG } from "./core/changelog.js";
-import { textMatches } from "./core/search.js";
+import { matchesQuery, textMatches } from "./core/search.js";
 import { dependentsOf, isBlocked } from "./core/dependencies.js";
 import { buildWebhookPayload, validateWebhookUrl } from "./core/webhooks.js";
 import { DEFAULT_FLAGS, isEnabled, toggleFlag } from "./core/flags.js";
@@ -182,6 +187,16 @@ function updateDashboard(completed) {
   progressFill.style.width = percent + "%";
 }
 
+function updateHealthChip() {
+  const chip = document.querySelector("#health-chip");
+  if (!chip) {
+    return;
+  }
+  const score = boardHealth(tasks, currentStreak(), localDay());
+  chip.textContent = "💚 " + score;
+  chip.title = "Board health score (done ratio, streak, overdue)";
+}
+
 for (const chart of document.querySelectorAll(".metrics svg")) {
   const points = [];
   for (let x = 0; x <= 126; x += 7) {
@@ -194,13 +209,7 @@ for (const chart of document.querySelectorAll(".metrics svg")) {
 }
 
 for (const task of tasks) {
-  task.createdDay ??= localDay();
-  task.id ??= taskId();
-  task.priority ??= "none";
-  task.repeat ??= "none";
-  task.tags ??= [];
-  task.subtasks ??= [];
-  task.comments ??= [];
+  normalizeTask(task);
   const savedBucket = buckets.find(
     (bucket) =>
       bucket.name === task.category || bucket.legacy === task.category,
@@ -244,6 +253,13 @@ function fireWebhook(event, task) {
     body: JSON.stringify(buildWebhookPayload(event, task)),
   }).catch(() => {});
 }
+const editIcon = document.querySelector("#edit-icon");
+const editColor = document.querySelector("#edit-color");
+const editUrl = document.querySelector("#edit-url");
+const editLocation = document.querySelector("#edit-location");
+const editEst = document.querySelector("#edit-est");
+const editEnergy = document.querySelector("#edit-energy");
+const editNotes = document.querySelector("#edit-notes");
 let editingTask;
 let draggedTask;
 
@@ -943,6 +959,7 @@ for (const bucket of buckets) {
   const cards = document.createElement("div");
   lane.append(heading, cards);
   list.append(lane);
+  heading.onclick = () => lane.classList.toggle("collapsed");
   lanes.set(bucket.name, { cards, count, lane });
   lane.ondragover = (event) => {
     if (draggedTask) {
@@ -965,7 +982,27 @@ for (const bucket of buckets) {
     }
   };
 }
-const statusLaneNames = ["On deck", "Snoozed", "Shipped"];
+const statusLaneNames = STATUS_LANES;
+const dynamicLaneNames = new Set();
+let hideEmpty = false;
+function ensureLane(name) {
+  if (!lanes.has(name)) {
+    const lane = document.createElement("div");
+    lane.className = "lane";
+    const heading = document.createElement("h3");
+    const count = document.createElement("small");
+    heading.append(name + " ", count);
+    heading.onclick = () => lane.classList.toggle("collapsed");
+    const cards = document.createElement("div");
+    lane.append(heading, cards);
+    list.append(lane);
+    lanes.set(name, { cards, count, lane });
+    if (groupMode !== "category" && groupMode !== "status") {
+      dynamicLaneNames.add(name);
+    }
+  }
+  return lanes.get(name);
+}
 for (const name of statusLaneNames) {
   const lane = document.createElement("div");
   lane.className = "lane";
@@ -976,6 +1013,7 @@ for (const name of statusLaneNames) {
   const cards = document.createElement("div");
   lane.append(heading, cards);
   list.append(lane);
+  heading.onclick = () => lane.classList.toggle("collapsed");
   lanes.set(name, { cards, count, lane });
 }
 document.querySelector("#edit-cancel").onclick = () => editor.close();
@@ -1009,6 +1047,13 @@ document.querySelector("#edit-task").onsubmit = (event) => {
   editingTask.blocks = [...editBlocks.selectedOptions].map(
     (option) => option.value,
   );
+  editingTask.icon = editIcon.value.trim();
+  editingTask.color = editColor.value;
+  editingTask.url = editUrl.value.trim();
+  editingTask.location = editLocation.value.trim();
+  editingTask.est = Number(editEst.value) || 0;
+  editingTask.energy = editEnergy.value;
+  editingTask.notes = editNotes.value.trim();
   editor.close();
   save();
   render();
@@ -1124,6 +1169,13 @@ function editTask(task) {
     option.selected = (task.blocks || []).includes(other.id);
     editBlocks.add(option);
   }
+  editIcon.value = task.icon || "";
+  editColor.value = task.color || "#68faff";
+  editUrl.value = task.url || "";
+  editLocation.value = task.location || "";
+  editEst.value = task.est || "";
+  editEnergy.value = task.energy || "none";
+  editNotes.value = task.notes || "";
   editor.showModal();
   editName.focus();
 }
@@ -1488,38 +1540,6 @@ function completionOffer(task) {
   });
 }
 
-function matchesQuery(task, query, today) {
-  if (query.startsWith("due:")) {
-    const term = query.slice(4).trim();
-    if (!task.due) {
-      return false;
-    }
-    if (term === "overdue") {
-      return task.due < today;
-    }
-    if (term === "today") {
-      return task.due === today;
-    }
-    if (term === "week") {
-      return task.due >= today && task.due <= dateOffset(7);
-    }
-    return task.due.includes(term);
-  }
-  if (query.startsWith("tag:")) {
-    const term = query.slice(4).trim().toLowerCase();
-    return (task.tags || []).some((tag) => tag.toLowerCase().includes(term));
-  }
-  if (query.startsWith("prio:")) {
-    return (task.priority || "none") === query.slice(5).trim().toLowerCase();
-  }
-  if (query.startsWith("cat:")) {
-    return (task.category || "")
-      .toLowerCase()
-      .includes(query.slice(4).trim().toLowerCase());
-  }
-  return textMatches(query, task.title + " " + (task.tags || []).join(" "));
-}
-
 function render() {
   updateChannel();
   taskRows.clear();
@@ -1532,6 +1552,7 @@ function render() {
   const mailDay = dateOffset(-30);
   const curtainDay = dateOffset(-60);
   const completed = tasks.filter((task) => task.done).length;
+  const taskOfDay = taskOfTheDay(tasks, today);
   updateDashboard(completed);
   document.querySelector(".count").textContent =
     completed + " / " + tasks.length + " complete";
@@ -1641,12 +1662,28 @@ function render() {
           new Date((task.createdDay || today) + "T12:00:00")) /
           86400000,
       );
-      age.textContent = "day " + (days + 1);
+      age.textContent =
+        "day " +
+        (days + 1) +
+        (task.est ? " · ~" + task.est + "m est" : "") +
+        (task.energy && task.energy !== "none" ? " · ⚡" + task.energy : "");
     }
     if (task.assignee) {
       const assignee = row.querySelector(".assignee");
       assignee.hidden = false;
       assignee.textContent = "👤 " + task.assignee;
+    }
+    if (task.url) {
+      const link = document.createElement("a");
+      link.className = "task-link";
+      link.href = task.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "🔗 link";
+      row.querySelector(".bucket").before(link);
+    }
+    if (task.color) {
+      row.style.setProperty("--task-color", task.color);
     }
     if (!task.done && task.createdDay <= clearanceDay) {
       const sticker = row.querySelector(".clearance");
@@ -1722,6 +1759,25 @@ function render() {
       playCue("add");
       announce("Duplicated “" + task.title + "”");
     };
+    const pinButton = row.querySelector(".pin");
+    pinButton.textContent = task.pinned ? "📍" : "📌";
+    pinButton.onclick = () => {
+      task.pinned = !task.pinned;
+      task.touchedDay = localDay();
+      save();
+      render();
+      announce(task.pinned ? "Pinned to the top of the lane." : "Unpinned.");
+    };
+    const starButton = row.querySelector(".star");
+    starButton.textContent = task.starred ? "★" : "☆";
+    starButton.onclick = () => {
+      task.starred = !task.starred;
+      task.touchedDay = localDay();
+      save();
+      render();
+      announce(task.starred ? "Starred." : "Unstarred.");
+    };
+    row.querySelector(".info").onclick = () => taskDetails(task);
     const commentButton = row.querySelector(".comment");
     const commentCount = (task.comments || []).length;
     if (commentCount) {
@@ -1779,7 +1835,40 @@ function render() {
         lane.classList.remove("drag-over");
       }
     };
-    row.querySelector("label span").textContent = task.title;
+    const titleSpan = row.querySelector("label span");
+    titleSpan.textContent =
+      (task.icon ? task.icon + " " : "") +
+      (task === taskOfDay ? "🌟 " : "") +
+      task.title;
+    if (task === taskOfDay) {
+      row.classList.add("totd");
+      row.title = "Task of the day";
+    }
+    titleSpan.ondblclick = () => {
+      titleSpan.contentEditable = "true";
+      titleSpan.focus();
+      const finish = () => {
+        titleSpan.contentEditable = "false";
+        const next = titleSpan.textContent.replace(/^🌟\s*/, "").trim();
+        if (next && next !== task.title) {
+          task.title = next;
+          task.touchedDay = localDay();
+          logActivity("edit", next);
+          save();
+        }
+        render();
+      };
+      titleSpan.onblur = finish;
+      titleSpan.onkeydown = (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          titleSpan.blur();
+        } else if (event.key === "Escape") {
+          titleSpan.textContent = task.title;
+          titleSpan.blur();
+        }
+      };
+    };
     checkbox.checked = task.done;
 
     checkbox.onchange = () => {
@@ -1879,27 +1968,36 @@ function render() {
       saveReturns();
       hotline(entry);
     };
-    const laneKey =
-      groupMode === "status"
-        ? task.done
-          ? "Shipped"
-          : task.snoozedUntil > today
-            ? "Snoozed"
-            : "On deck"
-        : task.category;
-    lanes.get(laneKey).cards.append(row);
+    const laneKey = laneKeyFor(task, groupMode, today);
+    ensureLane(laneKey).cards.append(row);
     taskRows.set(task, row);
     rowTasks.set(row, task);
   }
 
   for (const [name, lane] of lanes) {
-    lane.lane.hidden =
-      groupMode === "status"
-        ? !statusLaneNames.includes(name)
-        : statusLaneNames.includes(name);
+    let visible;
+    if (groupMode === "category") {
+      visible = !statusLaneNames.includes(name) && !dynamicLaneNames.has(name);
+    } else if (groupMode === "status") {
+      visible = statusLaneNames.includes(name);
+    } else {
+      visible = dynamicLaneNames.has(name);
+    }
+    if (visible && hideEmpty && !lane.cards.childElementCount) {
+      visible = false;
+    }
+    lane.lane.hidden = !visible;
   }
+  for (const name of [...dynamicLaneNames]) {
+    if (!lanes.get(name).cards.childElementCount) {
+      lanes.get(name).lane.remove();
+      lanes.delete(name);
+      dynamicLaneNames.delete(name);
+    }
+  }
+  updateHealthChip();
 
-  const compare = SORTERS[sortMode] || SORTERS.manual;
+  const compare = pinnedFirst(SORTERS[sortMode] || SORTERS.manual);
   for (const { cards } of lanes.values()) {
     [...cards.children]
       .sort((rowA, rowB) => compare(rowTasks.get(rowA), rowTasks.get(rowB)))
@@ -2064,6 +2162,7 @@ function addTask(title, source) {
     due: parsed.due,
     tags: parsed.tags,
     priority: parsed.priority,
+    est: parsed.est || 0,
   };
   const task = {
     id: taskId(),
@@ -2075,6 +2174,23 @@ function addTask(title, source) {
     ...fields,
   };
   tasks.unshift(task);
+  const normalized = parsed.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  if (
+    normalized &&
+    tasks.some(
+      (other) =>
+        other.id !== task.id &&
+        other.title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, " ")
+          .trim() === normalized,
+    )
+  ) {
+    announce("Heads up: a task with the same name already exists.");
+  }
   logActivity("add", parsed.title, task);
   searchBox.value = "";
   if (filter === "done") {
@@ -2137,6 +2253,21 @@ if (!SpeechRecognitionCtor) {
   };
 }
 const sortSelect = document.querySelector("#task-sort");
+const groupSelect = document.querySelector("#group-mode");
+if (groupSelect) {
+  groupSelect.onchange = () => {
+    groupMode = groupSelect.value;
+    render();
+    announce("Grouped by " + groupMode + ".");
+  };
+}
+const hideEmptyBox = document.querySelector("#hide-empty");
+if (hideEmptyBox) {
+  hideEmptyBox.onchange = () => {
+    hideEmpty = hideEmptyBox.checked;
+    render();
+  };
+}
 sortSelect.onchange = () => {
   sortMode = sortSelect.value;
   render();
@@ -2153,10 +2284,7 @@ window.addEventListener("storage", (event) => {
     const data = JSON.parse(saved);
     tasks = boardId ? data.tasks : data;
     for (const task of tasks) {
-      task.createdDay ??= localDay();
-      task.id ??= taskId();
-      task.priority ??= "none";
-      task.repeat ??= "none";
+      normalizeTask(task);
     }
     render();
   } catch {
@@ -3124,13 +3252,14 @@ setInterval(presenceTick, 5000);
 presenceTick();
 
 function toggleGroupMode() {
-  groupMode = groupMode === "category" ? "status" : "category";
+  groupMode =
+    GROUP_MODES[(GROUP_MODES.indexOf(groupMode) + 1) % GROUP_MODES.length];
+  const groupSelect = document.querySelector("#group-mode");
+  if (groupSelect) {
+    groupSelect.value = groupMode;
+  }
   render();
-  announce(
-    groupMode === "status"
-      ? "Grouped by status: On deck / Snoozed / Shipped."
-      : "Grouped by department.",
-  );
+  announce("Grouped by " + groupMode + ".");
 }
 
 const appearanceKey = "tasknebula.appearance";
@@ -3535,6 +3664,159 @@ function tenPull() {
   });
 }
 
+function taskDetails(task) {
+  const today = localDay();
+  const age = Math.round(
+    (new Date(today + "T12:00:00") -
+      new Date((task.createdDay || today) + "T12:00:00")) /
+      86400000,
+  );
+  openService(
+    "ⓘ Task dossier",
+    (task.icon ? task.icon + " " : "") + task.title,
+    (task.notes || "No notes.") +
+      "\n\nCreated " +
+      (task.createdDay || today) +
+      " · day " +
+      (age + 1) +
+      (task.due ? " · due " + task.due : "") +
+      (task.est ? " · est ~" + task.est + "m" : "") +
+      (task.url ? " · " + task.url : "") +
+      "\nID: " +
+      task.id,
+  );
+  serviceButton("Copy task ID", async () => {
+    try {
+      await navigator.clipboard.writeText(task.id);
+      announce("Task ID copied.");
+    } catch {
+      announce("Copy it manually: " + task.id);
+    }
+  });
+  serviceButton("Copy as Markdown", async () => {
+    const line =
+      "- [" +
+      (task.done ? "x" : " ") +
+      "] " +
+      task.title +
+      (task.due ? " (due " + task.due + ")" : "");
+    try {
+      await navigator.clipboard.writeText(line);
+      announce("Copied as Markdown.");
+    } catch {
+      announce("Clipboard unavailable.");
+    }
+  });
+  serviceButton("Back to the board", closeService, true);
+}
+
+function trashView() {
+  const ledger = returnsLedger().filter(
+    (entry) => !tasks.some((task) => task.id === entry.task.id),
+  );
+  openService(
+    "🗑 Returns desk",
+    "Trash",
+    ledger.length ? "Deleted tasks live here until purged." : "Trash is empty.",
+  );
+  if (ledger.length) {
+    const listEl = document.createElement("ul");
+    listEl.className = "stats-list";
+    for (const entry of ledger) {
+      const item = document.createElement("li");
+      item.append(entry.task.title + " ");
+      const restore = document.createElement("button");
+      restore.className = "secondary";
+      restore.textContent = "Restore";
+      restore.onclick = () => {
+        restoreReturn(entry);
+        trashView();
+      };
+      const purge = document.createElement("button");
+      purge.className = "secondary";
+      purge.textContent = "Purge";
+      purge.onclick = () => {
+        ledger.splice(ledger.indexOf(entry), 1);
+        saveReturns();
+        trashView();
+      };
+      item.append(restore, " ", purge);
+      listEl.append(item);
+    }
+    serviceContent.append(listEl);
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
+const starterTemplates = {
+  "Moving house": [
+    "Pack the kitchen",
+    "Book the van for saturday",
+    "Change address at the bank",
+    "Label 47 boxes",
+    "Return the borrowed ladder",
+    "Cancel the old wifi @2025-12-01",
+  ],
+  "Game jam": [
+    "Pick a cursed theme",
+    "Ship something broken friday",
+    "Add one dolphin",
+    "Write the README nobody reads",
+    "Playtest with the cat",
+    "Deploy at 3am",
+  ],
+  Wedding: [
+    "Book the venue",
+    "Send invites #formal",
+    "Taste three cakes",
+    "Pick a playlist",
+    "Practice the toast",
+    "Charge the camera",
+  ],
+  "Exam week": [
+    "Revise chapter 4",
+    "Sleep once",
+    "Buy coffee in bulk",
+    "Do the past paper friday",
+    "Panic elegantly",
+    "Submit before the deadline",
+  ],
+};
+
+function loadTemplate() {
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", "Choose a starter template");
+  for (const name of Object.keys(starterTemplates)) {
+    select.add(new Option(name, name));
+  }
+  openService(
+    "📦 Template shelf",
+    "Load a starter board",
+    "Adds a preset set of tasks. Existing tasks are kept.",
+  );
+  serviceContent.append(select);
+  serviceButton(
+    "Add template tasks",
+    () => {
+      const name = select.value;
+      for (const title of starterTemplates[name]) {
+        addTask(title, input);
+      }
+      closeService();
+      announce("Template “" + name + "” added.");
+    },
+    true,
+  );
+  serviceButton("Cancel", closeService);
+}
+
+function cycleDensity() {
+  list.classList.toggle("dense");
+  announce(
+    list.classList.contains("dense") ? "Compact cards." : "Comfortable cards.",
+  );
+}
+
 function rageQuit() {
   for (const meter of document.querySelectorAll(".combo-meter")) {
     meter.textContent = "⚡ Typing combo ×0";
@@ -3814,6 +4096,9 @@ function paletteCommands() {
     { label: "🎡 Lucky wheel", run: luckyWheel },
     { label: "🔁 Habits", run: habitsView },
     { label: "😤 Rage quit", run: rageQuit },
+    { label: "🗑 Trash (restore/purge)", run: trashView },
+    { label: "📦 Load starter template", run: loadTemplate },
+    { label: "🧍 Cycle card density", run: cycleDensity },
     { label: "🔊 Toggle sound", run: () => soundToggle.click() },
     { label: "🎤 Toggle Laser Karaoke theme", run: () => claim.click() },
     {
@@ -6109,7 +6394,7 @@ function receiveTurn(code) {
     const newer = !saved || packet.turn > saved.turn;
     tasks = newer ? packet.tasks : saved.tasks;
     for (const task of tasks) {
-      task.createdDay ??= localDay();
+      normalizeTask(task);
     }
     if (service.open) {
       closeService();

@@ -27,6 +27,8 @@ const ASSETS = [
   "./js/core/prestige.js",
   "./js/core/merge.js",
   "./js/core/konami.js",
+  "./js/core/groups.js",
+  "./js/core/health.js",
 ];
 
 self.addEventListener("install", (event) => {

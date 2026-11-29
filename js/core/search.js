@@ -36,3 +36,90 @@ export function textMatches(query, text) {
   }
   return fuzzyMatch(q, t) >= 0;
 }
+
+import { dateOffset } from "./dates.js";
+
+function matchPositive(task, term, today) {
+  if (term.startsWith("due:")) {
+    const value = term.slice(4).trim();
+    if (!task.due) {
+      return false;
+    }
+    if (value === "overdue") {
+      return task.due < today;
+    }
+    if (value === "today") {
+      return task.due === today;
+    }
+    if (value === "week") {
+      return task.due >= today && task.due <= dateOffset(7);
+    }
+    return task.due.includes(value);
+  }
+  if (term.startsWith("tag:")) {
+    const value = term.slice(4).trim().toLowerCase();
+    return (task.tags || []).some((tag) => tag.toLowerCase().includes(value));
+  }
+  if (term.startsWith("prio:")) {
+    return (task.priority || "none") === term.slice(5).trim().toLowerCase();
+  }
+  if (term.startsWith("cat:")) {
+    return (task.category || "")
+      .toLowerCase()
+      .includes(term.slice(4).trim().toLowerCase());
+  }
+  if (term.startsWith("loc:")) {
+    return (task.location || "")
+      .toLowerCase()
+      .includes(term.slice(4).trim().toLowerCase());
+  }
+  if (term.startsWith("energy:")) {
+    return (task.energy || "none") === term.slice(7).trim().toLowerCase();
+  }
+  if (term.startsWith("est:")) {
+    const max = Number(term.slice(4).trim());
+    return Boolean(task.est) && task.est <= max;
+  }
+  if (term === "done") {
+    return Boolean(task.done);
+  }
+  if (term === "open") {
+    return !task.done;
+  }
+  if (term === "pinned") {
+    return Boolean(task.pinned);
+  }
+  if (term === "starred") {
+    return Boolean(task.starred);
+  }
+  const haystack =
+    task.title +
+    " " +
+    (task.tags || []).join(" ") +
+    " " +
+    (task.location || "") +
+    " " +
+    (task.notes || "") +
+    " " +
+    (task.subtasks || []).map((subtask) => subtask.title).join(" ") +
+    " " +
+    (task.comments || []).map((comment) => comment.text).join(" ");
+  return textMatches(term, haystack);
+}
+
+export function matchesQuery(task, query, today) {
+  return query
+    .split(/\s+OR\s+/i)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .some((part) => {
+      let term = part;
+      let negate = false;
+      while (term.startsWith("-")) {
+        negate = !negate;
+        term = term.slice(1);
+      }
+      const result = matchPositive(task, term, today);
+      return negate ? !result : result;
+    });
+}

@@ -3400,3 +3400,83 @@
         border-radius: 8px;
         padding: 8px;
       }
+
+/* batch 8: task fields, pins/stars, grouping, health, density */
+.task {
+  border-left: 3px solid transparent;
+}
+.task[style*="--task-color"] {
+  border-left-color: var(--task-color);
+}
+.task.pinned {
+  border-left-color: #ffd75c;
+}
+.task.starred {
+  border-left-color: #ff77bb;
+}
+.task.totd {
+  outline: 2px solid #68faff88;
+}
+.task-link {
+  color: #9fd8ff;
+  font-size: 0.78rem;
+}
+.lane > h3 {
+  cursor: pointer;
+  user-select: none;
+}
+.lane.collapsed .cards {
+  display: none;
+}
+#list.dense .task {
+  padding: 2px 6px;
+}
+#list.dense .card-controls .barcode,
+#list.dense .card-controls .info {
+  display: none;
+}
+#health-chip {
+  color: #81ffb4;
+  font-weight: 600;
+}
+#group-mode,
+#task-sort {
+  background: #102447;
+  color: white;
+  border: 1px solid #76abd0;
+  border-radius: 8px;
+  padding: 8px;
+}
+.hide-empty {
+  font-size: 0.8rem;
+  color: #c9e3fb;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+#edit-icon,
+#edit-url,
+#edit-location,
+#edit-est,
+#edit-tags,
+#edit-subtasks,
+#edit-notes {
+  width: 100%;
+  background: #102447;
+  color: white;
+  border: 1px solid #76abd0;
+  border-radius: 8px;
+  padding: 8px;
+}
+#edit-subtasks,
+#edit-notes {
+  font: inherit;
+}
+#edit-color {
+  width: 48px;
+  height: 32px;
+  border: 1px solid #76abd0;
+  border-radius: 8px;
+  background: none;
+  padding: 2px;
+}

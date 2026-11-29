@@ -104,6 +104,7 @@
             <span id="xp-chip" role="status"></span>
             <span id="quest-chip" role="status"></span>
             <span id="coin-chip" role="status"></span>
+            <span id="health-chip" role="status"></span>
             <span id="presence" role="status"></span>
             <strong class="combo-meter">⚡ Typing combo ×0</strong>
           </div>
@@ -180,6 +181,18 @@
               <option value="created">Sort: oldest first</option>
               <option value="alpha">Sort: A–Z</option>
             </select>
+            <select id="group-mode" aria-label="Group tasks by">
+              <option value="category">Group: department</option>
+              <option value="status">Group: status</option>
+              <option value="flat">Group: flat list</option>
+              <option value="tag">Group: tag</option>
+              <option value="assignee">Group: assignee</option>
+              <option value="priority">Group: priority</option>
+              <option value="due">Group: due</option>
+            </select>
+            <label class="hide-empty"
+              ><input type="checkbox" id="hide-empty" /> Hide empty lanes</label
+            >
             <input
               type="search"
               id="task-search"
@@ -698,6 +711,29 @@
             size="4"
           ></select
         ></label>
+        <label>Icon<input type="text" id="edit-icon" maxlength="4" /></label>
+        <label
+          >Card color<input type="color" id="edit-color" value="#68faff"
+        /></label>
+        <label
+          >Link<input type="url" id="edit-url" placeholder="https://…"
+        /></label>
+        <label
+          >Location<input type="text" id="edit-location" placeholder="kitchen"
+        /></label>
+        <label
+          >Est. minutes<input type="number" id="edit-est" min="1" max="9999"
+        /></label>
+        <label
+          >Energy
+          <select id="edit-energy">
+            <option value="none">—</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select></label
+        >
+        <label>Notes<textarea id="edit-notes" rows="3"></textarea></label>
         <div class="controls">
           <button class="action">Save changes</button
           ><button class="secondary" type="button" id="edit-cancel">
@@ -1397,6 +1433,9 @@
           ><button class="duplicate" title="Duplicate task">Duplicate</button
           ><button class="comment" title="Comments">💬</button
           ><button class="timer" title="Start/stop timer">⏱</button
+          ><button class="pin" title="Pin to top">📌</button
+          ><button class="star" title="Star">☆</button
+          ><button class="info" title="Details">ⓘ</button
           ><button class="remove" title="Delete task">Delete</button>
         </div>
       </article>
