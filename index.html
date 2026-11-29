@@ -10830,10 +10830,16 @@ function saveReturns() {
   }
 }
 function locateTask(task) {
+  if (!task) {
+    return;
+  }
   closeService();
   searchBox.value = "";
   tabs.querySelector("[data-filter=all]").click();
   const row = taskRows.get(task);
+  if (!row) {
+    return;
+  }
   row.scrollIntoView({ block: "center", behavior: "instant" });
   row.querySelector("input").focus({ preventScroll: true });
 }
@@ -11565,7 +11571,7 @@ function render() {
           delete task.snoozedUntil;
           save();
           render();
-          taskRows.get(task).querySelector(".snooze").focus();
+          taskRows.get(task)?.querySelector(".snooze")?.focus();
         } else {
           negotiate(task);
         }
@@ -12047,7 +12053,10 @@ function addTask(title, source) {
   render();
   playCue("add");
   announce("Added task “" + title + "”");
-  flyIn(taskRows.get(task), source);
+  const row = taskRows.get(task);
+  if (row) {
+    flyIn(row, source);
+  }
 }
 document.querySelector("#surprise-task").addEventListener("click", (event) => {
   const existingTitles = new Set(tasks.map((task) => task.title));
@@ -13521,7 +13530,7 @@ function tenPull() {
       const badge = pickBadgeWishlist(
         badges,
         outcome.tier,
-        Math.random(),
+        Math.random,
         club.wishlist || [],
       );
       club.badges[badge.name] = (club.badges[badge.name] || 0) + 1;
@@ -16902,7 +16911,7 @@ document.querySelector("#pull").onclick = () =>
     const badge = pickBadgeWishlist(
       badges,
       outcome.tier,
-      Math.random(),
+      Math.random,
       club.wishlist || [],
     );
     club.badges[badge.name] = (club.badges[badge.name] || 0) + 1;
