@@ -95,6 +95,14 @@ import {
 } from "./core/backup.js";
 import { renderGraph, topoOrder } from "./core/graph.js";
 import { dropOnLane } from "./core/dnd.js";
+import {
+  addHabit,
+  habitStats,
+  habitWeek,
+  listHabits,
+  removeHabit,
+  toggleHabitDay,
+} from "./core/habits.js";
 import { formatDuration, timeReport } from "./core/time.js";
 import { KEYS, loadJSON, makeBoardKey, saveJSON } from "./core/storage.js";
 import { parseTaskInput } from "./core/nlp.js";
@@ -4537,6 +4545,83 @@ function timeReportDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function habitDialog() {
+  const today = localDay();
+  const stats = habitStats(habits, today);
+  openService(
+    "✅ Habits",
+    stats.length
+      ? stats.filter((entry) => entry.doneToday).length +
+          "/" +
+          stats.length +
+          " done today"
+      : "No habits yet",
+    "Tap a habit to mark today. Streaks count consecutive days.",
+  );
+  const listEl = document.createElement("ul");
+  listEl.className = "stats-list";
+  for (const stat of stats) {
+    const habit = habits[stat.name];
+    const item = document.createElement("li");
+    const toggle = document.createElement("button");
+    toggle.className = "secondary";
+    toggle.textContent =
+      (stat.doneToday ? "☑ " : "☐ ") +
+      stat.name +
+      " · 🔥" +
+      stat.streak +
+      " · " +
+      stat.week +
+      "/7 this week";
+    toggle.onclick = () => {
+      habits = toggleHabitDay(habits, stat.name, today);
+      saveJSON(localStorage, habitsKey, habits);
+      playCue(stat.doneToday ? "move" : "add");
+      closeService();
+      habitDialog();
+    };
+    const del = document.createElement("button");
+    del.className = "secondary";
+    del.textContent = "🗑";
+    del.setAttribute("aria-label", "Delete habit " + stat.name);
+    del.onclick = () => {
+      habits = removeHabit(habits, stat.name);
+      saveJSON(localStorage, habitsKey, habits);
+      closeService();
+      habitDialog();
+    };
+    item.append(toggle, " ", del);
+    listEl.append(item);
+    const week = habitWeek(habit, today);
+    const dots = document.createElement("small");
+    dots.textContent =
+      "  " + week.map((entry) => (entry.done ? "●" : "○")).join("");
+    item.append(dots);
+  }
+  serviceContent.append(listEl);
+  serviceButton(
+    "➕ Add habit",
+    () => {
+      const name = window.prompt("Habit name:", "");
+      if (!name) {
+        return;
+      }
+      const result = addHabit(habits, name);
+      if (result.added) {
+        habits = result.habits;
+        saveJSON(localStorage, habitsKey, habits);
+        announce("Habit “" + name.trim() + "” added.");
+      } else {
+        announce("That habit already exists.");
+      }
+      closeService();
+      habitDialog();
+    },
+    true,
+  );
+  serviceButton("Back to the board", closeService);
+}
+
 function spawnRecurringTemplates() {
   const result = recurringDue(templates, localDay());
   if (!result.toSpawn.length) {
@@ -5729,6 +5814,8 @@ let focusDialogOpen = false;
 const templatesKey = "tasknebula.templates.v1";
 let templates = loadJSON(localStorage, templatesKey, {});
 let selectedIds = new Set();
+const habitsKey = "tasknebula.habits.v1";
+let habits = loadJSON(localStorage, habitsKey, {});
 const energyKey = KEYS.energy;
 const ENERGY_LEVELS = ["low", "medium", "high"];
 let energy = loadJSON(localStorage, energyKey, "medium");
@@ -6060,6 +6147,7 @@ function paletteCommands() {
     { label: "☑ Bulk actions", run: bulkDialog },
     { label: "🕸 Dependency graph", run: graphDialog },
     { label: "⏱ Time report", run: timeReportDialog },
+    { label: "✅ Habits", run: habitDialog },
     { label: "🧍 Cycle card density", run: cycleDensity },
     {
       label:
