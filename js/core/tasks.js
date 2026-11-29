@@ -109,12 +109,12 @@ export function pinnedFirst(compare) {
     compare(a, b);
 }
 
-export function taskOfTheDay(tasks, today = localDay()) {
+export function taskOfTheDay(tasks, today = localDay(), salt = 0) {
   const pending = tasks.filter((task) => !task.done);
   if (!pending.length) {
     return null;
   }
-  let seed = 0;
+  let seed = salt >>> 0;
   for (const char of today) {
     seed = (seed * 31 + char.charCodeAt(0)) >>> 0;
   }

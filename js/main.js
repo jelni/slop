@@ -1995,7 +1995,7 @@ function render() {
   const mailDay = dateOffset(-30);
   const curtainDay = dateOffset(-60);
   const completed = tasks.filter((task) => task.done).length;
-  const taskOfDay = taskOfTheDay(tasks, today);
+  const taskOfDay = taskOfTheDay(tasks, today, totdState.salt);
   updateDashboard(completed);
   document.querySelector(".count").textContent =
     completed + " / " + tasks.length + " complete";
@@ -6243,6 +6243,12 @@ function skillTreeDialog() {
 
 const moodKey = KEYS.mood;
 let moodLog = loadJSON(localStorage, moodKey, []);
+const totdKey = "tasknebula.totd-salt.v1";
+let totdState = loadJSON(localStorage, totdKey, { day: "", salt: 0 });
+if (totdState.day !== localDay()) {
+  totdState = { day: localDay(), salt: 0 };
+  saveJSON(localStorage, totdKey, totdState);
+}
 const petKey = KEYS.petCare;
 let petCare =
   loadJSON(localStorage, petKey, null) || defaultPetCare(localDay());
@@ -6636,6 +6642,16 @@ function paletteCommands() {
     { label: "🎯 Next actionable task", run: nextActionableCommand },
     { label: "⬆ Move focused task up", run: () => moveFocusedTask(-1) },
     { label: "⬇ Move focused task down", run: () => moveFocusedTask(1) },
+    {
+      label: "🎟 Reroll task of the day",
+      run: () => {
+        totdState.salt++;
+        saveJSON(localStorage, totdKey, totdState);
+        render();
+        const today = taskOfTheDay(tasks, localDay(), totdState.salt);
+        announce("Task of the day: “" + (today ? today.title : "none") + "”");
+      },
+    },
     {
       label: "🎲 Jump to a random open task",
       run: () => {

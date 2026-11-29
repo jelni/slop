@@ -10,8 +10,8 @@ import {
   pinnedFirst,
   shuffled,
   SORTERS,
-  suggestBucket,
   taskOfTheDay,
+  suggestBucket,
 } from "../js/core/tasks.js";
 
 describe("suggestBucket", () => {
@@ -242,5 +242,23 @@ describe("nextDue monthly", () => {
       nextDue({ due: "2026-06-10", repeat: "weekly" }, "2026-06-10"),
       "2026-06-17",
     );
+  });
+});
+
+describe("taskOfTheDay salt", () => {
+  it("is deterministic per day and changes with salt", () => {
+    const tasks = Array.from({ length: 10 }, (_, i) => ({
+      id: "t" + i,
+      done: false,
+    }));
+    const a = taskOfTheDay(tasks, "2026-06-10");
+    const b = taskOfTheDay(tasks, "2026-06-10");
+    assert.equal(a, b);
+    assert.equal(taskOfTheDay(tasks, "2026-06-10", 1) === a, false);
+    assert.equal(
+      taskOfTheDay(tasks, "2026-06-11"),
+      taskOfTheDay(tasks, "2026-06-11"),
+    );
+    assert.equal(taskOfTheDay([], "2026-06-10"), null);
   });
 });
