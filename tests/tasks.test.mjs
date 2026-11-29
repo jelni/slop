@@ -162,3 +162,28 @@ describe("partitionArchived", () => {
     assert.equal(keep.length, 2);
   });
 });
+
+describe("SORTERS est and time", () => {
+  it("sorts by estimate ascending with due tiebreak", () => {
+    const sorted = [
+      { title: "big", est: 90, due: "" },
+      { title: "small", est: 5, due: "2026-06-12" },
+      { title: "none", due: "2026-06-11" },
+    ].sort(SORTERS.est);
+    assert.deepEqual(
+      sorted.map((t) => t.title),
+      ["small", "big", "none"],
+    );
+  });
+  it("sorts by tracked time descending", () => {
+    const sorted = [
+      { title: "a", timeMs: 1000, createdDay: "2026-06-01" },
+      { title: "b", timeMs: 9000, createdDay: "2026-06-02" },
+      { title: "c", createdDay: "2026-06-03" },
+    ].sort(SORTERS.time);
+    assert.deepEqual(
+      sorted.map((t) => t.title),
+      ["b", "a", "c"],
+    );
+  });
+});

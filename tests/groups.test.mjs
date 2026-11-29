@@ -79,3 +79,14 @@ describe("eisenhower mode", () => {
     );
   });
 });
+
+describe("location mode", () => {
+  it("groups by location with fallback", () => {
+    assert.ok(GROUP_MODES.includes("location"));
+    assert.equal(
+      laneKeyFor({ location: "kitchen" }, "location", TODAY),
+      "kitchen",
+    );
+    assert.equal(laneKeyFor({}, "location", TODAY), "No location");
+  });
+});

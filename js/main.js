@@ -6200,6 +6200,8 @@ function paletteCommands() {
     { label: "↕ Sort: priority", run: setSort("priority") },
     { label: "↕ Sort: oldest first", run: setSort("created") },
     { label: "↕ Sort: A–Z", run: setSort("alpha") },
+    { label: "↕ Sort: estimate", run: setSort("est") },
+    { label: "↕ Sort: tracked time", run: setSort("time") },
     ...views.map((view) => ({
       label: "🗂 View: " + view.name,
       run: () => applyView(view),

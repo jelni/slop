@@ -9,6 +9,7 @@ export const GROUP_MODES = [
   "priority",
   "due",
   "eisenhower",
+  "location",
 ];
 
 export const EISENHOWER_LANES = [
@@ -82,6 +83,9 @@ export function laneKeyFor(task, mode, today) {
   }
   if (mode === "eisenhower") {
     return eisenhowerQuadrant(task, today);
+  }
+  if (mode === "location") {
+    return task.location || "No location";
   }
   return task.category;
 }

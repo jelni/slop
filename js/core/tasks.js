@@ -48,6 +48,12 @@ export const SORTERS = {
     (a.due || NO_DUE).localeCompare(b.due || NO_DUE),
   created: (a, b) => (a.createdDay || "").localeCompare(b.createdDay || ""),
   alpha: (a, b) => a.title.localeCompare(b.title),
+  est: (a, b) =>
+    (a.est || 9999) - (b.est || 9999) ||
+    (a.due || NO_DUE).localeCompare(b.due || NO_DUE),
+  time: (a, b) =>
+    (b.timeMs || 0) - (a.timeMs || 0) ||
+    (a.createdDay || "").localeCompare(b.createdDay || ""),
 };
 
 export function nextDue(task, today) {
