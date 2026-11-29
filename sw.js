@@ -1,5 +1,18 @@
-const CACHE = "tasknebula-v1";
-const ASSETS = ["./index.html", "./manifest.webmanifest", "./icon.svg"];
+const CACHE = "tasknebula-v2";
+const ASSETS = [
+  "./index.html",
+  "./manifest.webmanifest",
+  "./icon.svg",
+  "./assets/styles.css",
+  "./js/main.js",
+  "./js/core/dates.js",
+  "./js/core/streak.js",
+  "./js/core/xp.js",
+  "./js/core/tasks.js",
+  "./js/core/id.js",
+  "./js/core/gacha.js",
+  "./js/core/storage.js",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -34,9 +47,7 @@ self.addEventListener("fetch", (event) => {
         fetch(event.request)
           .then((response) => {
             const copy = response.clone();
-            caches
-              .open(CACHE)
-              .then((cache) => cache.put(event.request, copy));
+            caches.open(CACHE).then((cache) => cache.put(event.request, copy));
             return response;
           })
           .catch(() => caches.match("./index.html")),

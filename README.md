@@ -26,3 +26,32 @@ Try it, break it, and tell me your Executive Dolphin pull rate:
 https://vendicated.github.io/TaskNebulaAI/
 
 #BuildInPublic #WebDev #Cloudflare #SideProject #Productivity #Leadership #Grateful
+## Development
+
+Static single-page app with zero runtime dependencies and no build step —
+browsers load native ES modules directly, so GitHub Pages / any static host
+works as-is.
+
+```
+index.html          markup + inline SVG sprite
+assets/styles.css   all styles
+js/main.js          DOM orchestration (imports the core modules)
+js/core/*.js        pure, DOM-free logic (dates, tasks, streak, xp, gacha, storage, ids)
+tests/*.test.mjs    node:test unit tests for js/core
+scripts/serve.mjs   zero-dep dev server
+scripts/check.mjs   structural checks (no inline assets, imports resolve, sw precache)
+sw.js               offline service worker (precaches the module graph)
+```
+
+Requires Node.js 22+ (only for development tooling; the app itself needs no Node).
+
+```bash
+npm ci          # install dev tooling (eslint, prettier)
+npm run serve   # http://localhost:8080
+npm test        # unit tests (node --test)
+npm run lint    # eslint
+npm run check   # structural + syntax checks
+npm run format  # prettier
+```
+
+CI (`.github/workflows/ci.yml`) runs check, lint, and tests on every push/PR.

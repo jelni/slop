@@ -1,0 +1,61 @@
+import { dayPlus } from "./dates.js";
+
+export const BUCKETS = [
+  {
+    name: "⚡ Panic Jacuzzi",
+    legacy: "⚡ Fire drill",
+    match: /\b(urgent|asap|fix|deadline|today)\b/i,
+  },
+  {
+    name: "🚀 Launch Lasagna",
+    legacy: "🚀 Ship it",
+    match: /\b(ship|build|code|deploy|launch|release)\b/i,
+  },
+  {
+    name: "🧺 Chore Goblin HQ",
+    legacy: "🧺 Domestic side quest",
+    match: /\b(buy|milk|grocery|groceries|clean|laundry|wash|cook)\b/i,
+  },
+  {
+    name: "📡 Meeting Séance",
+    legacy: "📡 Corporate lore",
+    match: /\b(email|inbox|meeting|reply|call|invoice|circle back)\b/i,
+  },
+  { name: "🫧 Vibe Landfill", legacy: "🫧 Miscellaneous aura" },
+];
+
+export function suggestBucket(title, buckets = BUCKETS) {
+  for (const bucket of buckets) {
+    if (!bucket.match || bucket.match.test(title)) {
+      return bucket.name;
+    }
+  }
+}
+
+export const PRIORITY_RANK = { high: 3, medium: 2, low: 1, none: 0 };
+
+const NO_DUE = "9999-99-99";
+
+export const SORTERS = {
+  manual: () => 0,
+  due: (a, b) =>
+    (a.due || NO_DUE).localeCompare(b.due || NO_DUE) ||
+    (a.createdDay || "").localeCompare(b.createdDay || ""),
+  priority: (a, b) =>
+    (PRIORITY_RANK[b.priority || "none"] || 0) -
+      (PRIORITY_RANK[a.priority || "none"] || 0) ||
+    (a.due || NO_DUE).localeCompare(b.due || NO_DUE),
+};
+
+export function nextDue(task, today) {
+  return dayPlus(task.due || today, task.repeat === "daily" ? 1 : 7);
+}
+
+export function shuffled(items, rand = Math.random) {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}

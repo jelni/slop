@@ -1,0 +1,35 @@
+export const KEYS = {
+  missions: "tasknebula.missions.v1",
+  coopPrefix: "tasknebula.coop.",
+  streak: "tasknebula.daily-streak.v1",
+  streakDays: "tasknebula.streak-days.v1",
+  xp: "tasknebula.xp.v1",
+  club: "tasknebula.capsule-club.v1",
+  sound: "tasknebula.sound",
+  cookieNotice: "tasknebula.cookie-notice",
+};
+
+export function makeBoardKey(boardId) {
+  return boardId ? KEYS.coopPrefix + boardId : KEYS.missions;
+}
+
+export function loadJSON(storage, key, fallback) {
+  try {
+    const raw = storage.getItem(key);
+    if (raw === null) {
+      return fallback;
+    }
+    return JSON.parse(raw) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveJSON(storage, key, value) {
+  try {
+    storage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
