@@ -114,6 +114,7 @@ import { SKILLS, skillBranches, unlockedSkills } from "./core/skills.js";
 import { staleTasks } from "./core/stale.js";
 import { GOALS, allGoalProgress } from "./core/goals.js";
 import { MOODS, moodTrend, recordMood } from "./core/mood.js";
+import { taskDetailModel } from "./core/detail.js";
 
 const DENSITIES = ["comfortable", "compact"];
 const CONFETTI_LEVELS = ["off", "low", "high"];
@@ -2037,7 +2038,12 @@ function render() {
       render();
       announce(task.starred ? "Starred." : "Unstarred.");
     };
-    row.querySelector(".info").onclick = () => taskDetails(task);
+    row.querySelector(".info").onclick = () => {
+      selectForDetail(task);
+      if (!split) {
+        taskDetails(task);
+      }
+    };
     const commentButton = row.querySelector(".comment");
     const commentCount = (task.comments || []).length;
     if (commentCount) {
@@ -2312,6 +2318,7 @@ function render() {
   empty.textContent = query
     ? "No matching tasks in this view."
     : messages[filter];
+  renderDetail();
 }
 
 function focusRow(position) {
@@ -2592,6 +2599,7 @@ render();
 applyFlags();
 applyLocale();
 applyComfort();
+applySplit();
 lockScreen();
 
 const lastBackupKey = KEYS.lastBackup;
@@ -5184,6 +5192,87 @@ function moodDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+const splitKey = KEYS.split;
+let split = loadJSON(localStorage, splitKey, false);
+let detailTaskId = null;
+const detailPane = document.querySelector("#task-detail");
+const detailEmpty = document.querySelector("#task-detail-empty");
+const detailBody = document.querySelector("#task-detail-body");
+
+function applySplit() {
+  document.documentElement.dataset.split = split ? "on" : "off";
+  detailPane.hidden = !split;
+  renderDetail();
+}
+
+function selectForDetail(task) {
+  detailTaskId = task.id;
+  renderDetail();
+}
+
+function renderDetail() {
+  if (!split) {
+    return;
+  }
+  const task = tasks.find((entry) => entry.id === detailTaskId);
+  detailEmpty.hidden = Boolean(task);
+  detailBody.hidden = !task;
+  if (!task) {
+    return;
+  }
+  const model = taskDetailModel(task, tasks, editHistory, localDay());
+  detailBody.replaceChildren();
+  const heading = document.createElement("h3");
+  heading.textContent = model.title;
+  const meta = document.createElement("dl");
+  const rows = [
+    ["Lane", model.category],
+    ["Due", model.due ? model.due + (model.overdue ? " · overdue" : "") : "—"],
+    ["Priority", model.priority],
+    ["Repeat", model.repeat],
+    ["Assignee", model.assignee || "—"],
+    ["Age", model.age + "d (created " + model.createdDay + ")"],
+    ["Subtasks", model.subtasksDone + "/" + model.subtasksTotal],
+    ["Blocks", model.blockers.join(", ") || "—"],
+    ["Blocked by", model.dependents.join(", ") || "—"],
+    ["Reactions", reactionSummary(model.reactions) || "—"],
+    [
+      "Status",
+      model.done
+        ? "shipped"
+        : model.pinned
+          ? "pinned"
+          : model.starred
+            ? "starred"
+            : "open",
+    ],
+  ];
+  for (const [term, value] of rows) {
+    const dt = document.createElement("dt");
+    dt.textContent = term;
+    const dd = document.createElement("dd");
+    dd.textContent = String(value);
+    meta.append(dt, dd);
+  }
+  detailBody.append(heading, meta);
+  if (model.tags.length) {
+    const tagLine = document.createElement("p");
+    tagLine.textContent = model.tags.map((tag) => "#" + tag).join(" ");
+    detailBody.append(tagLine);
+  }
+  if (model.history.length) {
+    const histTitle = document.createElement("h4");
+    histTitle.textContent = "Recent edits";
+    const list = document.createElement("ul");
+    for (const entry of model.history) {
+      const item = document.createElement("li");
+      item.textContent = formatHistory(entry);
+      list.append(item);
+    }
+    detailBody.append(histTitle, list);
+  }
+}
+
 function paletteCommands() {
   const clickTab = (name) => () =>
     tabs.querySelector("[data-filter=" + name + "]").click();
@@ -5255,6 +5344,14 @@ function paletteCommands() {
     { label: "🕸 Stale tasks (30+ days)", run: staleDialog },
     { label: "🎯 Goals", run: goalsDialog },
     { label: "🌡 Log mood", run: moodDialog },
+    {
+      label: "🪟 Split screen: " + (split ? "on" : "off"),
+      run: () => {
+        split = !split;
+        saveJSON(localStorage, splitKey, split);
+        applySplit();
+      },
+    },
     {
       label: "⚡ Energy: " + energy,
       run: () => {

@@ -25,6 +25,7 @@ export const KEYS = {
   dyslexicFont: "tasknebula.dyslexic-font",
   mood: "tasknebula.mood.v1",
   energy: "tasknebula.energy",
+  split: "tasknebula.split",
 };
 
 export function makeBoardKey(boardId) {
