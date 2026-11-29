@@ -42,3 +42,64 @@ export function habitSuggestion(ledger, today = localDay()) {
   }
   return best;
 }
+
+const DAY_MS = 86400000;
+
+export function bucketDistribution(tasks, buckets) {
+  const counts = {};
+  for (const bucket of buckets) {
+    counts[bucket.name] = 0;
+  }
+  for (const task of tasks) {
+    counts[task.category] = (counts[task.category] || 0) + 1;
+  }
+  return Object.entries(counts).map(([name, count]) => ({ name, count }));
+}
+
+export function weekdayHistogram(doneDays) {
+  const counts = Array(7).fill(0);
+  for (const day of doneDays) {
+    counts[new Date(day + "T12:00:00").getDay()]++;
+  }
+  return counts;
+}
+
+export function hourHistogram(activity) {
+  const counts = Array(24).fill(0);
+  for (const entry of activity) {
+    const hour = new Date(entry.at).getHours();
+    if (Number.isFinite(hour)) {
+      counts[hour]++;
+    }
+  }
+  return counts;
+}
+
+export function completionTrend(doneDays, days = 14, today = localDay()) {
+  const set = new Set(doneDays);
+  const out = [];
+  for (let index = days - 1; index >= 0; index--) {
+    const day = dayPlus(today, -index);
+    out.push({ day, count: set.has(day) ? 1 : 0 });
+  }
+  return out;
+}
+
+export function pacePrediction(tasks, doneDays, today = localDay()) {
+  const open = tasks.filter((task) => !task.done).length;
+  if (!open || !doneDays.length) {
+    return null;
+  }
+  const first = doneDays.slice().sort()[0];
+  const activeDays = Math.max(
+    1,
+    Math.round(
+      (new Date(today + "T12:00:00") - new Date(first + "T12:00:00")) / DAY_MS,
+    ) + 1,
+  );
+  const perDay = doneDays.length / activeDays;
+  return {
+    perDay: Number(perDay.toFixed(2)),
+    daysLeft: Math.ceil(open / perDay),
+  };
+}

@@ -46,6 +46,7 @@ const ASSETS = [
   "./js/core/tarot.js",
   "./js/core/roulette.js",
   "./js/core/review.js",
+  "./js/core/stats.js",
 ];
 
 self.addEventListener("install", (event) => {

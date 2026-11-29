@@ -3512,3 +3512,16 @@ select,
 button {
   border-radius: var(--radius);
 }
+
+/* batch 11: read-only snapshots */
+body.readonly .card-controls,
+body.readonly form,
+body.readonly .board-tools,
+body.readonly .studio-desk,
+body.readonly .social-actions {
+  display: none !important;
+}
+#readonly-banner {
+  color: #ffd75c;
+  font-weight: 600;
+}
