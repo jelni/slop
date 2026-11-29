@@ -11,3 +11,19 @@ export function paceByIndex(index) {
 export function adDelayMs(baseMs, speed) {
   return Math.max(50, Math.round(baseMs / speed));
 }
+
+export function isMuted(muted, brand) {
+  return (muted || []).includes(brand);
+}
+
+export function toggleMuted(muted, brand) {
+  const list = muted || [];
+  return isMuted(list, brand)
+    ? list.filter((entry) => entry !== brand)
+    : [...list, brand];
+}
+
+export function filterCommercials(commercials, muted) {
+  const visible = commercials.filter((c) => !isMuted(muted, c.brand));
+  return visible.length ? visible : commercials;
+}

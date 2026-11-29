@@ -50,7 +50,7 @@ import { buildWebhookPayload, validateWebhookUrl } from "./core/webhooks.js";
 import { DEFAULT_FLAGS, isEnabled, toggleFlag } from "./core/flags.js";
 import { QUESTIONS, pickQuestions } from "./core/trivia.js";
 import { bossState } from "./core/boss.js";
-import { AD_PACES, adDelayMs, paceByIndex } from "./core/ads.js";
+
 import {
   GRID_SIZE,
   addRandomTile,
@@ -73,6 +73,18 @@ import {
   recordCompletion,
 } from "./core/stats.js";
 import { autoPriority } from "./core/priority.js";
+import { dailyHoroscope } from "./core/horoscope.js";
+import { drawCards, fortuneFor } from "./core/tarot.js";
+import { pickChosenOne } from "./core/roulette.js";
+import { performanceReview } from "./core/review.js";
+import {
+  AD_PACES,
+  adDelayMs,
+  filterCommercials,
+  isMuted,
+  paceByIndex,
+  toggleMuted,
+} from "./core/ads.js";
 
 const params = new URLSearchParams(location.search);
 let boardId = params.get("board") || "";
@@ -4397,6 +4409,82 @@ function petDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function horoscopeDialog() {
+  const today = dailyHoroscope(new Date());
+  openService("🔮 Daily horoscope", today.sign, today.text);
+  serviceButton("Back to the board", closeService, true);
+}
+
+function tarotDialog() {
+  const card = drawCards(Math.random, 1)[0];
+  openService("🃏 Task tarot", card, fortuneFor(card));
+  serviceButton("Draw again", () => {
+    closeService();
+    tarotDialog();
+  });
+  serviceButton("Back to the board", closeService, true);
+}
+
+function rouletteDialog() {
+  const chosen = pickChosenOne(tasks);
+  if (!chosen) {
+    announce("No open tasks to choose from. Suspiciously productive.");
+    return;
+  }
+  openService(
+    "🎰 Roulette mode",
+    "The chosen one",
+    "“" + chosen.title + "” — the reef has spoken.",
+  );
+  serviceButton(
+    "Focus it",
+    () => {
+      searchBox.value = chosen.title;
+      render();
+      closeService();
+    },
+    true,
+  );
+  serviceButton("Back to the board", closeService, true);
+}
+
+function reviewDialog() {
+  const review = performanceReview({
+    shipped: tasks.filter((task) => task.done).length,
+    open: tasks.filter((task) => !task.done).length,
+    streak: currentStreak(),
+  });
+  openService(
+    "🐬 Performance review",
+    "Grade " + review.grade + " — " + review.title,
+    review.text,
+  );
+  serviceButton("Back to the board", closeService, true);
+}
+
+function muteBrandsDialog() {
+  openService(
+    "🚫 Mute ad brands",
+    "Muted: " + (mutedBrands.length || "none"),
+    "Muted brands never enter the ad deck.",
+  );
+  const brands = [...new Set(commercials.map((c) => c.brand))];
+  for (const brand of brands) {
+    const label = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = isMuted(mutedBrands, brand);
+    box.onchange = () => {
+      mutedBrands = toggleMuted(mutedBrands, brand);
+      saveJSON(localStorage, mutedKey, mutedBrands);
+      adDeck = [];
+    };
+    label.append(box, " " + brand);
+    serviceContent.append(label);
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
 function paletteCommands() {
   const clickTab = (name) => () =>
     tabs.querySelector("[data-filter=" + name + "]").click();
@@ -4425,6 +4513,11 @@ function paletteCommands() {
     { label: "🏆 Weekly MVP lane", run: mvpDialog },
     { label: "💡 Habit suggestion", run: suggestDialog },
     { label: "🐾 Reef pet", run: petDialog },
+    { label: "🔮 Daily horoscope", run: horoscopeDialog },
+    { label: "🃏 Task tarot", run: tarotDialog },
+    { label: "🎰 Roulette mode", run: rouletteDialog },
+    { label: "🐬 Dolphin performance review", run: reviewDialog },
+    { label: "🚫 Mute ad brands", run: muteBrandsDialog },
     {
       label: "🚩 Toggle ads",
       run: () => {
@@ -4596,6 +4689,14 @@ paletteInput.onkeydown = (event) => {
   }
 };
 document.querySelector("#palette-close").onclick = () => palette.close();
+
+const doNotPress = document.querySelector("#do-not-press");
+if (doNotPress) {
+  doNotPress.onclick = () => {
+    announce("You pressed it. The dolphin saw that too.");
+    playCue("add");
+  };
+}
 
 const konami = createKonamiMatcher();
 document.addEventListener("keydown", (event) => {
@@ -6445,9 +6546,12 @@ airspace.addEventListener("animationstart", (event) => {
   }
 });
 
+const mutedKey = KEYS.mutedBrands;
+let mutedBrands = loadJSON(localStorage, mutedKey, []);
+
 function drawCommercial() {
   if (!adDeck.length) {
-    adDeck = shuffled(commercials);
+    adDeck = shuffled(filterCommercials(commercials, mutedBrands));
   }
   return adDeck.pop();
 }
