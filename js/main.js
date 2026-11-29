@@ -39,6 +39,9 @@ import {
 import { canPrestige, prestigeReward } from "./core/prestige.js";
 import { mergeTasks } from "./core/merge.js";
 import { createKonamiMatcher } from "./core/konami.js";
+import { importCsvRows, parseCsvLine } from "./core/csv.js";
+import { formatHistory, recordEdit } from "./core/history.js";
+import { storageReport, totalBytes } from "./core/privacy.js";
 
 const params = new URLSearchParams(location.search);
 let boardId = params.get("board") || "";
@@ -307,6 +310,8 @@ function announce(message) {
 const xpKey = KEYS.xp;
 const prestigeKey = KEYS.prestige;
 let prestige = loadJSON(localStorage, prestigeKey, 0);
+const historyKey = KEYS.history;
+let editHistory = loadJSON(localStorage, historyKey, []);
 let xp = 0;
 try {
   xp = JSON.parse(localStorage.getItem(xpKey)) || 0;
@@ -989,6 +994,16 @@ document.querySelector("#edit-task").onsubmit = (event) => {
   }
   editingTask.touchedDay = localDay();
   logActivity("edit", title, editingTask);
+  if (editingTask.title !== title) {
+    editHistory = recordEdit(editHistory, {
+      taskId: editingTask.id,
+      field: "title",
+      from: editingTask.title,
+      to: title,
+      at: new Date().toISOString(),
+    });
+    saveJSON(localStorage, historyKey, editHistory);
+  }
   editingTask.title = title;
   editingTask.due = editDate.value;
   editingTask.priority = editPriority.value;
@@ -2166,6 +2181,13 @@ window.addEventListener("storage", (event) => {
 render();
 applyFlags();
 
+const lastBackupKey = KEYS.lastBackup;
+const lastBackup = Number(loadJSON(localStorage, lastBackupKey, 0));
+if (!lastBackup || Date.now() - lastBackup > 86400000) {
+  exportBackup();
+  saveJSON(localStorage, lastBackupKey, Date.now());
+}
+
 const palette = document.querySelector("#palette");
 const paletteInput = document.querySelector("#palette-input");
 const paletteList = document.querySelector("#palette-list");
@@ -2796,36 +2818,6 @@ function exportIcal() {
   announce("Due tasks exported as iCal.");
 }
 
-function parseCsvLine(line) {
-  const cells = [];
-  let current = "";
-  let quoted = false;
-  for (let index = 0; index < line.length; index++) {
-    const char = line[index];
-    if (quoted) {
-      if (char === '"') {
-        if (line[index + 1] === '"') {
-          current += '"';
-          index++;
-        } else {
-          quoted = false;
-        }
-      } else {
-        current += char;
-      }
-    } else if (char === '"') {
-      quoted = true;
-    } else if (char === ",") {
-      cells.push(current);
-      current = "";
-    } else {
-      current += char;
-    }
-  }
-  cells.push(current);
-  return cells;
-}
-
 function importCsv() {
   const picker = document.createElement("input");
   picker.type = "file";
@@ -2838,32 +2830,17 @@ function importCsv() {
     const reader = new FileReader();
     reader.onload = () => {
       let added = 0;
-      const lines = String(reader.result).split(/\r?\n/).filter(Boolean);
-      for (const line of lines.slice(1)) {
-        const cells = parseCsvLine(line);
-        const title = (cells[0] || "").trim();
-        if (!title || title.toLowerCase() === "title") {
-          continue;
-        }
+      for (const fields of importCsvRows(String(reader.result))) {
         tasks.push({
           id: taskId(),
-          title,
-          done: (cells[1] || "").trim().toLowerCase() === "x",
-          category: cells[2] || suggestBucket(title),
+          title: fields.title,
+          done: fields.done,
+          category: fields.category || suggestBucket(fields.title),
           createdDay: localDay(),
-          due: /^\d{4}-\d{2}-\d{2}$/.test((cells[3] || "").trim())
-            ? cells[3].trim()
-            : "",
-          priority: ["none", "low", "medium", "high"].includes(
-            (cells[4] || "").trim(),
-          )
-            ? cells[4].trim()
-            : "none",
+          due: fields.due || "",
+          priority: fields.priority || "none",
           repeat: "none",
-          tags: (cells[5] || "")
-            .split(";")
-            .map((tag) => tag.trim())
-            .filter(Boolean),
+          tags: fields.tags || [],
           subtasks: [],
           comments: [],
         });
@@ -3737,6 +3714,44 @@ function mergeDialog() {
   serviceButton("Back to the board", closeService, true);
 }
 
+function historyDialog() {
+  openService(
+    "🗒 Task history",
+    "Latest " + Math.min(editHistory.length, 20) + " edits",
+    "Recorded on this device only.",
+  );
+  const list = document.createElement("ul");
+  for (const entry of editHistory.slice(0, 20)) {
+    const item = document.createElement("li");
+    item.textContent =
+      formatHistory(entry) + " · " + new Date(entry.at).toLocaleString();
+    list.append(item);
+  }
+  serviceContent.append(list);
+  serviceButton("Back to the board", closeService, true);
+}
+
+function privacyDialog() {
+  const report = storageReport(localStorage);
+  openService(
+    "🔐 Privacy dashboard",
+    report.length + " local keys · " + totalBytes(report) + " bytes",
+    "Everything TaskNebula stores lives in this browser's localStorage. Nothing leaves the device unless you set a webhook.",
+  );
+  const table = document.createElement("table");
+  for (const row of report) {
+    const tr = document.createElement("tr");
+    const key = document.createElement("td");
+    key.textContent = row.key;
+    const size = document.createElement("td");
+    size.textContent = row.bytes + " B";
+    tr.append(key, size);
+    table.append(tr);
+  }
+  serviceContent.append(table);
+  serviceButton("Back to the board", closeService, true);
+}
+
 function paletteCommands() {
   const clickTab = (name) => () =>
     tabs.querySelector("[data-filter=" + name + "]").click();
@@ -3760,6 +3775,8 @@ function paletteCommands() {
     { label: "🪝 Webhook settings", run: webhookSettings },
     { label: "✨ Prestige (Lv 10+)", run: prestigeNow },
     { label: "🔀 Merge two tasks", run: mergeDialog },
+    { label: "🗒 Task history", run: historyDialog },
+    { label: "🔐 Privacy dashboard", run: privacyDialog },
     {
       label: "🚩 Toggle ads",
       run: () => {

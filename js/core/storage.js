@@ -12,6 +12,8 @@ export const KEYS = {
   flags: "tasknebula.flags.v1",
   adPace: "tasknebula.ad-pace.v1",
   prestige: "tasknebula.prestige.v1",
+  history: "tasknebula.history.v1",
+  lastBackup: "tasknebula.last-backup",
 };
 
 export function makeBoardKey(boardId) {
