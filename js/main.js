@@ -4581,6 +4581,16 @@ function bulkAction(action) {
     applyBulk("priority", { priority });
     return;
   }
+  if (action === "snooze") {
+    const days = Number(
+      window.prompt("Snooze selected tasks for how many days?", "1"),
+    );
+    if (!Number.isFinite(days) || days < 1) {
+      return;
+    }
+    applyBulk("snooze", { days: Math.min(365, Math.round(days)) });
+    return;
+  }
   applyBulk(action);
 }
 
