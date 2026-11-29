@@ -1,0 +1,71 @@
+import { dayPlus } from "./dates.js";
+
+export const BULK_ACTIONS = [
+  { id: "complete", label: "✅ Complete" },
+  { id: "reopen", label: "↩ Reopen" },
+  { id: "snooze", label: "😴 Snooze +1d" },
+  { id: "tag", label: "🏷 Tag…" },
+  { id: "priority", label: "⚑ Priority…" },
+  { id: "delete", label: "🗑 Delete" },
+];
+
+export const BULK_VERBS = {
+  complete: "completed",
+  reopen: "reopened",
+  snooze: "snoozed",
+  tag: "tagged",
+  priority: "reprioritized",
+  delete: "deleted",
+};
+
+export function toggleSelection(selected, id) {
+  const next = new Set(selected);
+  if (next.has(id)) {
+    next.delete(id);
+  } else {
+    next.add(id);
+  }
+  return next;
+}
+
+export function bulkApply(
+  tasks,
+  selected,
+  action,
+  { tag = "", priority = "none", days = 1, today = null } = {},
+) {
+  const ids = new Set(selected);
+  const changed = [];
+  if (action === "delete") {
+    const removed = tasks.filter((task) => ids.has(task.id));
+    changed.push(...removed.map((task) => task.title));
+    return { tasks: tasks.filter((task) => !ids.has(task.id)), changed };
+  }
+  const next = tasks.map((task) => {
+    if (!ids.has(task.id)) {
+      return task;
+    }
+    changed.push(task.title);
+    switch (action) {
+      case "complete":
+        return { ...task, done: true, touchedDay: today };
+      case "reopen":
+        return { ...task, done: false, touchedDay: today };
+      case "snooze":
+        return { ...task, snoozedUntil: dayPlus(today, days) };
+      case "tag": {
+        const clean = tag.toLowerCase().replace(/^#/, "").trim();
+        const tags = new Set(task.tags || []);
+        if (clean) {
+          tags.add(clean);
+        }
+        return { ...task, tags: [...tags] };
+      }
+      case "priority":
+        return { ...task, priority };
+      default:
+        return task;
+    }
+  });
+  return { tasks: next, changed };
+}

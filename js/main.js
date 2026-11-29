@@ -81,6 +81,12 @@ import {
   setRecurring,
 } from "./core/templates.js";
 import { suggestTasks } from "./core/suggest.js";
+import {
+  BULK_ACTIONS,
+  BULK_VERBS,
+  bulkApply,
+  toggleSelection,
+} from "./core/bulk.js";
 import { KEYS, loadJSON, makeBoardKey, saveJSON } from "./core/storage.js";
 import { parseTaskInput } from "./core/nlp.js";
 import { matchesFilter } from "./core/filters.js";
@@ -2328,6 +2334,18 @@ function render() {
     ensureLane(laneKey).cards.append(row);
     taskRows.set(task, row);
     rowTasks.set(row, task);
+    row.classList.toggle("selected", selectedIds.has(task.id));
+    row.addEventListener("click", (event) => {
+      if (!event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        return;
+      }
+      if (event.target.closest("button, input, select, a, textarea, label")) {
+        return;
+      }
+      event.preventDefault();
+      selectedIds = toggleSelection(selectedIds, task.id);
+      render();
+    });
   }
 
   for (const [name, lane] of lanes) {
@@ -2352,6 +2370,7 @@ function render() {
     }
   }
   updateHealthChip();
+  updateBulkBar();
 
   const radar = document.querySelector("#radar");
   if (radar) {
@@ -4303,6 +4322,121 @@ function loadTemplate() {
   serviceButton("Cancel", closeService);
 }
 
+let bulkBar;
+
+function updateBulkBar() {
+  if (!bulkBar) {
+    bulkBar = document.createElement("div");
+    bulkBar.id = "bulk-bar";
+    const count = document.createElement("strong");
+    count.id = "bulk-count";
+    bulkBar.append(count);
+    for (const action of BULK_ACTIONS) {
+      const button = document.createElement("button");
+      button.className = "secondary";
+      button.textContent = action.label;
+      button.onclick = () => bulkAction(action.id);
+      bulkBar.append(button);
+    }
+    const clear = document.createElement("button");
+    clear.className = "secondary";
+    clear.textContent = "✖ Clear";
+    clear.onclick = () => {
+      selectedIds.clear();
+      render();
+    };
+    bulkBar.append(clear);
+    list.before(bulkBar);
+  }
+  bulkBar.hidden = selectedIds.size === 0;
+  bulkBar.querySelector("#bulk-count").textContent =
+    selectedIds.size + " selected";
+}
+
+function bulkAction(action) {
+  if (!selectedIds.size) {
+    return;
+  }
+  if (action === "tag") {
+    const tag = window.prompt(
+      "Tag to add to " + selectedIds.size + " selected task(s):",
+      "",
+    );
+    if (!tag || !tag.trim()) {
+      return;
+    }
+    applyBulk("tag", { tag: tag.trim() });
+    return;
+  }
+  if (action === "priority") {
+    const priority = (
+      window.prompt("Priority for selected (high/medium/low/none):", "none") ||
+      ""
+    ).toLowerCase();
+    if (!["high", "medium", "low", "none"].includes(priority)) {
+      announce("Priority must be high, medium, low or none.");
+      return;
+    }
+    applyBulk("priority", { priority });
+    return;
+  }
+  applyBulk(action);
+}
+
+function applyBulk(action, options = {}) {
+  const today = localDay();
+  const before = new Map(tasks.map((task) => [task.id, task]));
+  const result = bulkApply(tasks, selectedIds, action, { ...options, today });
+  tasks = result.tasks;
+  for (const id of selectedIds) {
+    const task = before.get(id);
+    if (!task) {
+      continue;
+    }
+    if (action === "delete") {
+      returnsLedger().unshift({ task, index: tasks.length });
+      logActivity("delete", task.title, task);
+    } else {
+      logActivity(
+        action === "complete"
+          ? "complete"
+          : action === "reopen"
+            ? "uncomplete"
+            : "edit",
+        task.title,
+        task,
+      );
+    }
+  }
+  if (action === "delete") {
+    saveReturns();
+  }
+  selectedIds.clear();
+  save();
+  render();
+  playCue(action === "complete" ? "complete" : "move");
+  announce(
+    result.changed.length + " task(s) " + (BULK_VERBS[action] || action) + ".",
+  );
+}
+
+function bulkDialog() {
+  openService(
+    "☑ Bulk actions",
+    selectedIds.size
+      ? selectedIds.size + " task(s) selected"
+      : "No selection yet",
+    "Ctrl/Cmd/Shift-click task cards to select them, then run an action from the bar above the list or here.",
+  );
+  for (const action of BULK_ACTIONS) {
+    serviceButton(action.label, () => {
+      closeService();
+      bulkAction(action.id);
+    });
+  }
+  serviceButton("Back to the board", closeService, true);
+}
+
 function spawnRecurringTemplates() {
   const result = recurringDue(templates, localDay());
   if (!result.toSpawn.length) {
@@ -5494,6 +5628,7 @@ let focusTimerId = null;
 let focusDialogOpen = false;
 const templatesKey = "tasknebula.templates.v1";
 let templates = loadJSON(localStorage, templatesKey, {});
+let selectedIds = new Set();
 const energyKey = KEYS.energy;
 const ENERGY_LEVELS = ["low", "medium", "high"];
 let energy = loadJSON(localStorage, energyKey, "medium");
@@ -5822,6 +5957,7 @@ function paletteCommands() {
     { label: "📦 Load starter template", run: loadTemplate },
     { label: "🧾 Template manager", run: templateManager },
     { label: "💡 Smart suggestions", run: smartSuggestions },
+    { label: "☑ Bulk actions", run: bulkDialog },
     { label: "🧍 Cycle card density", run: cycleDensity },
     {
       label:

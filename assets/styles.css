@@ -3548,3 +3548,24 @@ html[data-split="on"] #task-detail {
   margin: 0.4rem 0;
   padding-left: 1.1rem;
 }
+
+.task.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+#bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  padding: 0.5rem 0.7rem;
+  margin-bottom: 0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+}
+#bulk-bar[hidden] {
+  display: none;
+}
+#bulk-count {
+  margin-right: 0.4rem;
+}

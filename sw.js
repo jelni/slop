@@ -66,6 +66,7 @@ const ASSETS = [
   "./js/core/focus.js",
   "./js/core/templates.js",
   "./js/core/suggest.js",
+  "./js/core/bulk.js",
 ];
 
 self.addEventListener("install", (event) => {
