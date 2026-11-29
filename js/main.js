@@ -28,6 +28,14 @@ import {
   pacePrediction,
   weekdayHistogram,
 } from "./core/stats.js";
+import {
+  castVote,
+  encodeSnapshot,
+  makePoll,
+  mergeMessages,
+  randomStamp,
+  tallyVotes,
+} from "./core/coop.js";
 import { stationId as makeStationId, taskId } from "./core/id.js";
 import {
   BADGES,
@@ -163,11 +171,20 @@ boardChannel.onmessage = (event) => {
   if (!event.data || event.data.key !== boardKey() || !event.data.payload) {
     return;
   }
+  if (event.data.burst) {
+    celebrateCompletion();
+    announce("Confetti burst from another tab!");
+    return;
+  }
   try {
     const data = JSON.parse(event.data.payload);
     tasks = boardId ? data.tasks : data;
     for (const task of tasks) {
       normalizeTask(task);
+    }
+    if (!Array.isArray(data) && Array.isArray(data.chat)) {
+      chatLog = mergeMessages(chatLog, data.chat);
+      renderChat();
     }
     render();
   } catch {
@@ -3762,9 +3779,50 @@ const chatForm = document.querySelector("#chat-form");
 const chatInput = document.querySelector("#chat-input");
 function renderChat() {
   chatLogEl.replaceChildren();
+  const voter = (player && player.name) || "anon";
   for (const message of chatLog.slice(-20)) {
     const item = document.createElement("li");
     item.textContent = (message.from || "anon") + ": " + message.text;
+    if (message.poll) {
+      const tally = tallyVotes(message);
+      for (const option of message.poll.options) {
+        const button = document.createElement("button");
+        button.className = "secondary";
+        button.textContent = option + " (" + (tally[option] || 0) + ")";
+        button.onclick = () => {
+          const index = chatLog.indexOf(message);
+          if (index >= 0) {
+            chatLog[index] = castVote(message, voter, option);
+            save();
+            renderChat();
+          }
+        };
+        item.append(" ", button);
+      }
+    }
+    const react = document.createElement("button");
+    react.className = "secondary";
+    react.textContent = "👍";
+    react.title = "React";
+    react.setAttribute("aria-label", "React to message");
+    react.onclick = () => {
+      const index = chatLog.indexOf(message);
+      if (index < 0) {
+        return;
+      }
+      const updated = { ...chatLog[index] };
+      updated.reactions = { ...(updated.reactions || {}), [voter]: true };
+      chatLog[index] = updated;
+      save();
+      renderChat();
+    };
+    const count = Object.keys(message.reactions || {}).length;
+    if (count) {
+      const badge = document.createElement("small");
+      badge.textContent = " 👍×" + count;
+      item.append(badge);
+    }
+    item.append(" ", react);
     chatLogEl.append(item);
   }
 }
@@ -3796,6 +3854,74 @@ chatForm.onsubmit = (event) => {
   invite.click();
 };
 renderChat();
+
+document.querySelector("#chat-stamp").onclick = () => {
+  chatInput.value = randomStamp();
+  chatInput.focus();
+};
+
+function newPoll() {
+  openService(
+    "🗳 Polling station",
+    "New board poll",
+    "Ask the board something important. Votes sync across tabs.",
+  );
+  const question = document.createElement("input");
+  question.type = "text";
+  question.placeholder = "Question…";
+  question.setAttribute("aria-label", "Poll question");
+  const options = document.createElement("input");
+  options.type = "text";
+  options.placeholder = "Options, comma separated";
+  options.setAttribute("aria-label", "Poll options");
+  serviceContent.append(question, options);
+  serviceButton(
+    "Start poll",
+    () => {
+      const opts = options.value
+        .split(",")
+        .map((option) => option.trim())
+        .filter(Boolean);
+      if (!question.value.trim() || opts.length < 2) {
+        announce("A poll needs a question and at least 2 options.");
+        return;
+      }
+      const message = makePoll(
+        question.value.trim(),
+        opts,
+        (player && player.name) || "anon",
+      );
+      message.day = localDay();
+      chatLog.push(message);
+      if (chatLog.length > 50) {
+        chatLog = chatLog.slice(-50);
+      }
+      save();
+      renderChat();
+      closeService();
+      announce("Poll started.");
+    },
+    true,
+  );
+  serviceButton("Cancel", closeService);
+}
+
+function forkSnapshot() {
+  if (!readOnly) {
+    return;
+  }
+  saveJSON(localStorage, KEYS.missions, tasks);
+  readOnly = false;
+  document.body.classList.remove("readonly");
+  const banner = document.querySelector("#readonly-banner");
+  if (banner) {
+    banner.hidden = true;
+  }
+  history.replaceState(null, "", location.pathname + location.search);
+  save();
+  render();
+  announce("Forked into an editable board.");
+}
 
 function shop() {
   openService(
@@ -4901,6 +5027,17 @@ function paletteCommands() {
     ...(readOnly
       ? []
       : [{ label: "🔗 Publish read-only link", run: publishSnapshot }]),
+    ...(readOnly
+      ? [{ label: "🍴 Fork this snapshot (editable)", run: forkSnapshot }]
+      : []),
+    { label: "🗳 New board poll", run: newPoll },
+    {
+      label: "🎉 Confetti burst (all tabs)",
+      run: () => {
+        celebrateCompletion();
+        boardChannel.postMessage({ key: boardKey(), burst: true });
+      },
+    },
     { label: "🔊 Toggle sound", run: () => soundToggle.click() },
     { label: "🎤 Toggle Laser Karaoke theme", run: () => claim.click() },
     {

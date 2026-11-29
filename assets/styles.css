@@ -3525,3 +3525,13 @@ body.readonly .social-actions {
   color: #ffd75c;
   font-weight: 600;
 }
+
+/* batch 12: co-op chat reactions, polls, stamps */
+#chat-log button {
+  margin: 2px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+}
+#chat-log small {
+  color: #ffd75c;
+}

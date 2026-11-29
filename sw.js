@@ -52,6 +52,7 @@ const ASSETS = [
   "./js/core/pin.js",
   "./js/core/reactions.js",
   "./js/core/split.js",
+  "./js/core/coop.js",
 ];
 
 self.addEventListener("install", (event) => {
