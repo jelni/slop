@@ -100,3 +100,17 @@ test("bulkApply category moves selected tasks to a lane", () => {
   assert.equal(result.tasks.find((t) => t.id === "c").category, undefined);
   assert.equal(result.changed.length, 2);
 });
+
+test("bulkApply duplicate appends fresh open copies", () => {
+  const result = bulkApply(tasks, new Set(["a", "c"]), "duplicate", {
+    today: "2026-02-10",
+  });
+  assert.equal(result.tasks.length, 5);
+  const copies = result.tasks.slice(3);
+  assert.equal(copies[0].title, "Alpha");
+  assert.equal(copies[0].done, false);
+  assert.notEqual(copies[0].id, "a");
+  assert.equal(copies[1].title, "Gamma");
+  assert.equal(copies[1].done, false);
+  assert.deepEqual(result.changed, ["Alpha", "Gamma"]);
+});

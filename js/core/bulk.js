@@ -1,4 +1,5 @@
 import { dayPlus } from "./dates.js";
+import { taskId } from "./id.js";
 
 export const BULK_ACTIONS = [
   { id: "complete", label: "✅ Complete" },
@@ -7,6 +8,7 @@ export const BULK_ACTIONS = [
   { id: "tag", label: "🏷 Tag…" },
   { id: "priority", label: "⚑ Priority…" },
   { id: "category", label: "📦 Category…" },
+  { id: "duplicate", label: "📑 Duplicate" },
   { id: "delete", label: "🗑 Delete" },
 ];
 
@@ -18,6 +20,7 @@ export const BULK_VERBS = {
   priority: "reprioritized",
   category: "recategorized",
   delete: "deleted",
+  duplicate: "duplicated",
 };
 
 export function toggleSelection(selected, id) {
@@ -38,6 +41,22 @@ export function bulkApply(
 ) {
   const ids = new Set(selected);
   const changed = [];
+  if (action === "duplicate") {
+    const copies = [];
+    for (const task of tasks) {
+      if (ids.has(task.id)) {
+        const { timerStarted, ...rest } = task;
+        copies.push({
+          ...rest,
+          id: taskId(),
+          done: false,
+          createdDay: today,
+        });
+        changed.push(task.title);
+      }
+    }
+    return { tasks: [...tasks, ...copies], changed };
+  }
   if (action === "delete") {
     const removed = tasks.filter((task) => ids.has(task.id));
     changed.push(...removed.map((task) => task.title));
