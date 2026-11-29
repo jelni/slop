@@ -4532,10 +4532,12 @@ function timeReportDialog() {
     formatDuration(report.totalMs) +
       " tracked · " +
       report.running +
-      " running",
+      " running · " +
+      focusSessions +
+      " focus blocks done",
     report.rows.length
       ? "Longest-tracked tasks first."
-      : "No time tracked yet — press ⏱ on a task card to start.",
+      : "No time tracked yet — press ⏱ on a task card to start, or run the focus timer (f).",
   );
   if (report.rows.length) {
     const listEl = document.createElement("ul");
@@ -4851,7 +4853,7 @@ function showShortcuts() {
   openService(
     "⌨ Keyboard shortcuts",
     "Hands on deck",
-    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · f — focus timer · g — group mode · t — accent · m — sound · q — quick filters · Esc — close dialogs",
+    "Ctrl+K / ? — command palette\n/ — search · n — new task\nj / k — move between cards\ne — edit · d — delete · s — snooze focused card\nCtrl+Z — restore last deleted · f — focus timer · g — group mode · t — accent · m — sound · q — quick filters · x — complete focused · c — clear search · Esc — close dialogs",
   );
   serviceButton("Back to the board", closeService, true);
 }
@@ -4881,6 +4883,10 @@ function focusStep() {
   focusState = result.state;
   if (result.event) {
     playCue(result.event === "break" ? "complete" : "add");
+    if (result.event === "break") {
+      focusSessions++;
+      saveJSON(localStorage, focusSessionsKey, focusSessions);
+    }
     announce(
       result.event === "break"
         ? "Focus block complete — break time."
@@ -5900,6 +5906,8 @@ petCare = careDecay(petCare, localDay());
 let focusState = newFocusState("pomodoro");
 let focusTimerId = null;
 let focusDialogOpen = false;
+const focusSessionsKey = "tasknebula.focus-sessions.v1";
+let focusSessions = Number(loadJSON(localStorage, focusSessionsKey, 0)) || 0;
 const templatesKey = "tasknebula.templates.v1";
 let templates = loadJSON(localStorage, templatesKey, {});
 let selectedIds = new Set();
@@ -6502,6 +6510,20 @@ document.addEventListener("keydown", (event) => {
   } else if (event.key.toLowerCase() === "q") {
     event.preventDefault();
     quickFiltersDialog();
+  } else if (event.key === "x") {
+    const row = document.activeElement?.closest?.(".task");
+    if (row && rowTasks.has(row)) {
+      event.preventDefault();
+      row.querySelector("input").click();
+    }
+  } else if (event.key === "c") {
+    if (searchBox.value || selectedIds.size) {
+      event.preventDefault();
+      searchBox.value = "";
+      selectedIds.clear();
+      render();
+      announce("Search and selection cleared.");
+    }
   } else if (["e", "d", "s"].includes(event.key)) {
     const row = document.activeElement?.closest?.(".task");
     const task = row && rowTasks.get(row);
